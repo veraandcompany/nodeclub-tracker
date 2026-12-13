@@ -1,0 +1,13 @@
+[package]
+name = "nodeclub-core"
+description = "Pure logic for NodeClub Tracker: no GPUI, no UI imports (mirrors Sources/NodeClubTrackerCore)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+filetime.workspace = true

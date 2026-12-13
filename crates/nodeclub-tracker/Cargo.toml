@@ -1,0 +1,17 @@
+[package]
+name = "nodeclub-tracker"
+description = "POC: menu-bar tray + popover on GPUI (phase 0 gate)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui-platform.workspace = true
+gpui-tray.workspace = true
+nodeclub-core = { path = "../nodeclub-core" }
+dirs.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true

@@ -1,0 +1,3 @@
+[toolchain]
+# gpui-pre 0.3.16 needs >= 1.91 (stabilized `slice_as_array`, `trim_prefix_suffix`).
+channel = "stable"

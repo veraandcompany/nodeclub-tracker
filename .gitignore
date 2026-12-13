@@ -5,3 +5,6 @@ dist/
 .swiftpm/
 xcuserdata/
 notes/
+
+# Rust (GPUI migration)
+/target/

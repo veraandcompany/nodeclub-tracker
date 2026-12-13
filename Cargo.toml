@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/nodeclub-core", "crates/nodeclub-tracker"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# Pins per the plan's dependency table (refreshed 2026-12-11). gpui-tray's
+# `gpui-kit` feature pulls the gpui-pre backend at ^0.3.4, which unifies with
+# the =0.3.16 pin below, so app and tray share one GPUI.
+[workspace.dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui-platform = { package = "gpui-pre-platform", version = "=0.3.16", default-features = false, features = ["font-kit"] }
+gpui-tray = { version = "=0.3.0", default-features = false, features = ["gpui-kit", "menu-state"] }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSScreen"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+
+tempfile = "3"
+filetime = "0.2"
