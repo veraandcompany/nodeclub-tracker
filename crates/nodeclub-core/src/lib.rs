@@ -7,9 +7,11 @@ pub mod endpoint;
 pub mod format;
 pub mod history;
 pub mod hermes;
+pub mod logger;
 pub mod opencode;
 pub mod pi_reader;
 pub mod pi_watcher;
+pub mod scan;
 pub mod usage;
 
 pub mod util;
