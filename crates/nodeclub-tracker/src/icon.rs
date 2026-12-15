@@ -73,7 +73,7 @@ fn rounded_rect_sdf(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, r: f32) 
 }
 
 /// Paints a line segment with the given stroke width.
-fn draw_segment(buf: &mut Vec<u8>, size: u32, x0: f32, y0: f32, x1: f32, y1: f32, width: f32) {
+fn draw_segment(buf: &mut [u8], size: u32, x0: f32, y0: f32, x1: f32, y1: f32, width: f32) {
     let half = width / 2.0;
     for y in 0..size {
         for x in 0..size {

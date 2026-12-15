@@ -1,6 +1,6 @@
 [package]
 name = "nodeclub-tracker"
-description = "POC: menu-bar tray + popover on GPUI (phase 0 gate)"
+description = "NodeClub Tracker menu bar app (Rust/GPUI port; phase 2 app shell)"
 version.workspace = true
 edition.workspace = true
 
@@ -9,6 +9,9 @@ gpui.workspace = true
 gpui-platform.workspace = true
 gpui-tray.workspace = true
 nodeclub-core = { path = "../nodeclub-core" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 dirs.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
