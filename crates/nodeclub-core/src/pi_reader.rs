@@ -9,9 +9,10 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use serde::Deserialize;
 
+use crate::history::{day_key, start_of_local_day};
 use crate::usage::{PiProjectUsage, PiTurn, PiUsage, UsageSnapshot};
 use crate::util::{last_path_component, walk_jsonl};
 
@@ -210,29 +211,6 @@ pub fn snapshot(
         session_count,
         collected_at: now,
     }
-}
-
-/// Local calendar date key `%04d-%02d-%02d` (A3), at the injected offset.
-pub fn day_key(timestamp: DateTime<Utc>, offset: FixedOffset) -> String {
-    let local = timestamp.with_timezone(&offset);
-    format!(
-        "{:04}-{:02}-{:02}",
-        local.year(),
-        local.month(),
-        local.day()
-    )
-}
-
-/// Start of the local calendar day containing `now`, at `offset` (DST-safe
-/// via chrono's timezone conversion; a nonexistent local midnight — a DST
-/// spring-forward at midnight — falls back to the earliest interpretation).
-pub fn start_of_local_day(now: DateTime<Utc>, offset: FixedOffset) -> DateTime<Utc> {
-    let local = now.with_timezone(&offset);
-    NaiveDate::from_ymd_opt(local.year(), local.month(), local.day())
-        .and_then(|date| date.and_hms_opt(0, 0, 0))
-        .and_then(|midnight| offset.from_local_datetime(&midnight).earliest())
-        .map(|dt| dt.with_timezone(&Utc))
-        .unwrap_or(now)
 }
 
 // MARK: - Wire format (subset of pi's session JSONL; private, maps only the

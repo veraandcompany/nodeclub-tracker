@@ -5,9 +5,14 @@ use std::collections::HashMap;
 use std::ops::{Add, AddAssign};
 
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
 /// Additive token/cost totals from agent session data.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+///
+/// Serde is camelCase to match the persisted history file byte-for-byte
+/// (A7): `cacheRead`, `totalTokens`, `turnCount`, …
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PiUsage {
     pub input: i64,
     pub output: i64,
