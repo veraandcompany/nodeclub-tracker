@@ -19,6 +19,7 @@ serde_json = "1"
 dirs = "6"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
+libc = "0.2"
 
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSScreen"] }
