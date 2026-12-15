@@ -87,17 +87,23 @@ calendar.timeZone = TimeZone(secondsFromGMT: args.offset) ?? TimeZone(identifier
 /// RFC 3339 with millisecond precision, matching Rust's chrono
 /// `to_rfc3339_opts(SecondsFormat::Millis, true)`.
 func rfc3339(_ date: Date) -> String {
+    // Truncate (floor) to whole milliseconds like chrono's SecondsFormat::
+    // Millis — mtimes landing exactly on .5 ms must render as Rust does.
     let interval = date.timeIntervalSince1970
-    let rounded = (interval * 1000).rounded()
-    let wholeSeconds = Int(rounded / 1000)
-    let millis = Int(rounded) % 1000
+    let totalMillis = (interval * 1000).rounded(.down)
+    var wholeSeconds = (totalMillis / 1000).rounded(.down)
+    var remainder = totalMillis - wholeSeconds * 1000
+    if remainder < 0 {
+        wholeSeconds -= 1
+        remainder += 1000
+    }
     let utc = Date(timeIntervalSince1970: TimeInterval(wholeSeconds))
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(secondsFromGMT: 0)
     formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
     let base = formatter.string(from: utc)
-    return String(format: "%@.%03dZ", base, millis)
+    return String(format: "%@.%03ldZ", base, Int64(remainder))
 }
 
 /// 12-significant-digit shortest round-trip, matching Rust's `{:.*}` (g)
@@ -238,7 +244,7 @@ var agents: [DumpAgent] = PiSessionWatcher.findAgents(sessionsDir: args.sessions
 agents += HermesSessionWatcher.findAgents(databaseURLs: args.hermes, now: args.now).map {
     DumpAgent(id: $0.id, project: $0.project, status: $0.status == .working ? "working" : "idle", lastActivity: $0.lastActivity)
 }
-agents.sort { ($0.lastActivity, $1.id) > ($1.lastActivity, $0.id) }
+agents.sort { $0.lastActivity > $1.lastActivity || ($0.lastActivity == $1.lastActivity && $0.id < $1.id) }
 print(
     "[\n" + agents.map { agent in
         """
