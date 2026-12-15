@@ -10,6 +10,8 @@ let package = Package(
     products: [
         .library(name: "NodeClubTrackerCore", targets: ["NodeClubTrackerCore"]),
         .executable(name: "NodeClubTracker", targets: ["NodeClubTracker"]),
+        // Temporary golden-diff tool for the GPUI migration (deleted at cut-over).
+        .executable(name: "snapshot-dump", targets: ["snapshot-dump"]),
     ],
     targets: [
         // Pure logic: models, stores, formatting. No UI imports; runs anywhere and tests fast.
@@ -28,6 +30,14 @@ let package = Package(
             dependencies: ["NodeClubTrackerCore"],
             swiftSettings: [
                 .enableUpcomingFeature("StrictConcurrency"),
+            ]
+        ),
+        // Temporary golden-diff dumper for the GPUI migration (deleted at cut-over).
+        .executableTarget(
+            name: "snapshot-dump",
+            dependencies: ["NodeClubTrackerCore"],
+            linkerSettings: [
+                .linkedLibrary("sqlite3"),
             ]
         ),
         .testTarget(
