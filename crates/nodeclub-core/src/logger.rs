@@ -220,10 +220,14 @@ pub fn install_crash_handlers(log_path: &Path) {
         libc::SIGABRT,
     ] {
         unsafe {
-            // signal() takes the handler as a bare integer; the fn-pointer
-            // round trip avoids clippy's fn_to_integer on a direct cast.
-            let handler: extern "C" fn(libc::c_int) = crash_signal_handler;
-            libc::signal(signal_number, &handler as *const extern "C" fn(libc::c_int) as usize);
+            // libc::signal takes the handler as a bare integer — the
+            // function's own address (passing the address *of* a pointer
+            // variable would make the kernel jump to the stack slot).
+            // `libc::signal` takes the handler as a bare integer (the
+            // function's own address); the cast is required by the C API.
+            #[allow(function_casts_as_integer)]
+            let handler = crash_signal_handler as usize;
+            libc::signal(signal_number, handler);
         }
     }
     std::panic::set_hook(Box::new(|info| {
@@ -291,7 +295,14 @@ unsafe fn handle_fatal_signal(signal_number: libc::c_int) {
             if !libc::localtime_r(&time_now, &mut time_info).is_null() {
                 libc::asctime_r(&time_info, timestamp.as_mut_ptr());
             }
-            let asctime = CStr::from_bytes_with_nul(std::slice::from_raw_parts(timestamp.as_ptr() as *const u8, timestamp.len()))
+            // asctime_r writes 26 bytes (25 chars + NUL) into a 64-byte
+            // zeroed buffer; stop at the first NUL instead of validating
+            // the whole buffer (interior NULs would fail from_bytes_with_nul).
+            let bytes = std::slice::from_raw_parts(timestamp.as_ptr() as *const u8, timestamp.len());
+            let asctime = bytes
+                .iter()
+                .position(|&b| b == 0)
+                .and_then(|nul| CStr::from_bytes_with_nul(&bytes[..nul + 1]).ok())
                 .map(|c| c.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let header = crash_header(signal_number, &asctime, std::process::id() as i32);
