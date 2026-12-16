@@ -1,6 +1,6 @@
 [package]
 name = "nodeclub-tracker"
-description = "NodeClub Tracker menu bar app (Rust/GPUI port; phase 2 app shell)"
+description = "NodeClub Tracker menu bar app (Rust/GPUI)"
 version.workspace = true
 edition.workspace = true
 

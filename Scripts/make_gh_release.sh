@@ -1,7 +1,8 @@
 #!/bin/bash
 # One-shot GitHub release: preflight, build DMG + SHA-256, tag, push, publish.
 #
-# The version is read from Config/Info.plist — bump and commit it BEFORE running.
+# The version is read from the workspace Cargo.toml — bump and commit it
+# BEFORE running (the bundle stamp comes from the same source).
 # The tag points at the current HEAD, so the release always matches the checked-out code.
 #
 # Usage: ./Scripts/make_gh_release.sh ["release notes"] [--draft] [--prerelease]
@@ -12,7 +13,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 APP_NAME="NodeClubTracker"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT/Config/Info.plist")"
+VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)"
+[ -n "$VERSION" ] || { echo "error: could not read version from Cargo.toml" >&2; exit 1; }
 TAG="v$VERSION"
 DMG="$ROOT/dist/$APP_NAME-$VERSION.dmg"
 SHA="$DMG.sha256"

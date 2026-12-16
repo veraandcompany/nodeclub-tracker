@@ -3,10 +3,10 @@
 > A tiny macOS menu bar app that keeps your agent usage on NodeClub visible: who's working, how much you've used, and how the trend is going.
 
 [![macOS 15+](https://img.shields.io/badge/macOS-15%2B-blue?style=flat-square)](https://www.apple.com/macos/)
-[![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?style=flat-square)](https://www.swift.org/)
-[![SwiftPM](https://img.shields.io/badge/SwiftPM-package-green?style=flat-square)](https://github.com/apple/swift-package-manager)
+[![Rust](https://img.shields.io/badge/Rust-edition_2024-orange?style=flat-square)](https://www.rust-lang.org/)
+[![Cargo](https://img.shields.io/badge/Cargo-workspace-green?style=flat-square)](https://doc.rust-lang.org/cargo/)
 
-Structured after [CodexBar](https://github.com/steipete/codexbar): SwiftPM package (no `.xcodeproj`), a pure testable core, a thin SwiftUI app target, and a script-driven dev loop.
+Structured after [CodexBar](https://github.com/steipete/codexbar): a Cargo workspace with a pure testable core crate, a thin GPUI app crate, and a script-driven dev loop.
 
 ## Why
 
@@ -37,11 +37,11 @@ Structured after [CodexBar](https://github.com/steipete/codexbar): SwiftPM packa
 
 macOS stamps every file downloaded from the internet with a *quarantine* flag (`com.apple.quarantine`). Gatekeeper then refuses to run quarantined apps unless they carry a trusted signature: a Developer ID from an Apple-verified account, plus notarization.
 
-NodeClubTracker deliberately skips that step **for now**: there is no Apple Developer account, no signing identity, and no notarization in the pipeline. Releases are built by hand on a single Mac — see [Releases](#releases) — so every DMG you download carries only the automatic *ad-hoc* signature that SwiftPM produces. Ad-hoc is enough to run on the machine that built it, and not enough to satisfy Gatekeeper anywhere else. The `xattr` command above simply removes the quarantine stamp; afterwards macOS runs the app like any other. Nothing else is patched, re-signed, or modified.
+NodeClubTracker deliberately skips that step **for now**: there is no Apple Developer account, no signing identity, and no notarization in the pipeline. Releases are built by hand on a single Mac — see [Releases](#releases) — so every DMG you download carries only the automatic *ad-hoc* signature that the Rust toolchain produces. Ad-hoc is enough to run on the machine that built it, and not enough to satisfy Gatekeeper anywhere else. The `xattr` command above simply removes the quarantine stamp; afterwards macOS runs the app like any other. Nothing else is patched, re-signed, or modified.
 
 What you are trusting is small, local, and inspectable:
 
-- **One Swift binary from this repo.** The entire app is the source in this repository — read it, or build it yourself with `make start`. The release DMG is produced from exactly this code by `make dist` on the maintainer's Mac; no CI and no other machines are in between.
+- **One Rust binary from this repo.** The entire app is the source in this repository — read it, or build it yourself with `make start`. The release DMG is produced from exactly this code by `make dist` on the maintainer's Mac; no CI and no other machines are in between.
 - **No network code.** It never makes a network request. It reads local agent state (pi session files, OpenCode's DB, Hermes' state) and writes only its own history and log under `~/.nodeclub-tracker/`.
 - **No elevated access.** No TCC permissions, no helper tools, no launch agents, no background daemons.
 - **The download is verifiable.** Every release publishes a `.sha256` sidecar next to the DMG. If you want proof the download is bit-identical to the built artifact:
@@ -60,7 +60,7 @@ make start   # build, package NodeClubTracker.app, launch
 make stop    # quit
 ```
 
-(Requires the Xcode toolchain — see [Dev loop](#dev-loop).)
+(Requires a Rust toolchain — see [Dev loop](#dev-loop).)
 
 ### Overrides
 
@@ -87,10 +87,10 @@ make stop    # quit
 ## Features
 
 - Menu bar terminal icon with a green dot while any agent is working.
-- Popover with: live agents (project + status + last activity), usage (Today / Month / Year), today's models with share %, a 14-day history chart with 7d/30d sums, the top 5 projects, and a footer with version, Quit, and Settings.
+- Popover with: live agents (project + status + last activity), usage hero (Today / Month / Year), models, history chart, and the top 5 projects — all following the same period toggle (Today → hourly chart and today's split; Month → per-day; Year → per-month), with hover tooltips on the chart and a footer with version, Quit, and Settings.
 - 366-day history persisted locally (`~/.nodeclub-tracker/history.json`); live session data always wins on merge, so charts survive deleted session files.
-- 20 s auto-refresh plus refresh-on-open; all file I/O runs off the main actor.
-- Pure-Swift core (`NodeClubTrackerCore`) with no SwiftUI import, covered by XCTest.
+- Configurable auto-refresh (30 s, 5 m, 30 m, 1 h, 5 h); all file I/O runs off the UI thread.
+- Pure-Rust core (`nodeclub-core`) with no GPUI dependency, covered by `cargo test`.
 
 ## Privacy note
 
@@ -105,11 +105,11 @@ None. The app reads files in your own home directory that it has normal access t
 ```bash
 make start     # kill, build (debug), package NodeClubTracker.app, relaunch, verify
 make stop      # quit the app
-make test      # run the core test suite (needs the Xcode toolchain — see note below)
-make build     # swift build only
+make test      # cargo test --workspace
+make build     # cargo build --workspace
 make dist      # release build + dist/NodeClubTracker-<version>.dmg (+ .sha256 sidecar)
 make release-gh # one-shot: build, tag v<version>, push, gh release create (see Releases)
-make clean     # remove .build/ and NodeClubTracker.app
+make clean     # remove target/, dist/, and NodeClubTracker.app
 ```
 
 `make start` = `./Scripts/compile_and_run.sh` — always the packaged `.app`, never the raw binary (LSUIElement and bundle identity only apply in the packaged form).
@@ -117,19 +117,19 @@ make clean     # remove .build/ and NodeClubTracker.app
 ### Layout
 
 ```
-Package.swift                  # swift-tools 6.2, macOS 15+, Swift 6 strict concurrency
-Sources/NodeClubTrackerCore/   # pure logic: PiUsage, PiSessionReader/Watcher, OpencodeSessionReader, HermesSessionReader/Watcher, PiHistory, PiDashboardModel, NodeClubEndpoint, VerboseLogger, AppInfo
-Sources/NodeClubTracker/       # SwiftUI app: MenuBarExtra + popover sections
-Config/Info.plist              # LSUIElement (menu bar only), com.nodeclub.tracker
+Cargo.toml                     # workspace: version + build number (the single version source)
+crates/nodeclub-core/          # pure logic: usage models, pi/opencode/hermes readers, watchers, history, scan, logger, crash capture
+crates/nodeclub-core/tests/    # integration tests: readers, watchers, history, formatting, golden fixtures
+crates/nodeclub-tracker/       # GPUI app: tray, popover dashboard, settings window, settings import
+Config/Info.plist              # stamped bundle template: LSUIElement (menu bar only), com.nodeclub.tracker
 Scripts/                       # compile_and_run.sh, package_app.sh, make_dmg.sh, make_gh_release.sh
-Tests/NodeClubTrackerCoreTests/# XCTest: pi session parser, opencode sqlite reader, hermes reader, session watchers, dashboard model, history, usage formatting
 ```
 
-Tests are XCTest (same as CodexBar's main suite). Builds and tests require the Xcode toolchain (`xcode-select -p` → `/Applications/Xcode.app`): CommandLineTools cannot build this package, since the SwiftUI `@State` macro plugin only ships with Xcode and CLT no longer bundles XCTest. Migrating to Swift Testing is a later option.
+Tests are plain `cargo test` integration tests. The core crate forbids `unsafe` outside `core::crash` (signal handlers); environment overrides are injected, never read globally.
 
 ## Releases
 
-No CI, no signing identity: every release is built and published from the maintainer's Mac — the only machine with the Xcode toolchain this project uses. The release itself is one command:
+No CI, no signing identity: every release is built and published from the maintainer's Mac. The release itself is one command:
 
 ```bash
 make release-gh                     # build, tag, push, publish — notes auto-generated from commits
@@ -137,7 +137,7 @@ make release-gh NOTES="notes here"  # ...with custom release notes
 make release-gh FLAGS="--draft"     # ...publish as a draft (or --prerelease)
 ```
 
-Prerequisite: bump the version in `Config/Info.plist` (`CFBundleShortVersionString` + `CFBundleVersion`; big changes bump minor, everything else patch) and **commit** — the tag points at HEAD, so the release is exactly the checked-out code.
+Prerequisite: bump the version in the workspace `Cargo.toml` (`[workspace.package] version` + `[workspace.metadata.nodeclub] build`; big changes bump minor, everything else patch) and **commit** — the tag points at HEAD, so the release is exactly the checked-out code. `package_app.sh` stamps both into the bundle and compiles the build number into the binary.
 
 What `make release-gh` = `./Scripts/make_gh_release.sh` does:
 
@@ -146,7 +146,7 @@ What `make release-gh` = `./Scripts/make_gh_release.sh` does:
 3. Tag `v<version>`, push the branch and the tag
 4. `gh release create v<version>` with the DMG + `.sha256` attached; notes default to the commit subjects since the previous tag
 
-If a step fails after the tag push, the error message tells you how to clean up and retry. To build the artifact without publishing, `make dist` = `./Scripts/make_dmg.sh` (release `swift build` → `package_app.sh` → staging folder with the app plus an `Applications` symlink → `diskutil image` UDZO). The artifact is ad-hoc signed only; the resulting Gatekeeper friction for users is documented in [Install](#install).
+If a step fails after the tag push, the error message tells you how to clean up and retry. To build the artifact without publishing, `make dist` = `./Scripts/make_dmg.sh` (release `cargo build` → `package_app.sh` → staging folder with the app plus an `Applications` symlink → `diskutil image` UDZO). The artifact is ad-hoc signed only; the resulting Gatekeeper friction for users is documented in [Install](#install).
 
 ## Credits
 

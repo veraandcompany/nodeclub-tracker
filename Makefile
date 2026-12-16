@@ -3,10 +3,10 @@ SHELL := /bin/bash
 .PHONY: build test dist release-gh start start-release stop restart clean
 
 build:
-	swift build
+	cargo build --workspace
 
 test:
-	swift test
+	cargo test --workspace
 
 dist:
 	./Scripts/make_dmg.sh release
@@ -28,4 +28,4 @@ stop:
 restart: start
 
 clean:
-	rm -rf .build NodeClubTracker.app
+	rm -rf .build target NodeClubTracker.app dist
