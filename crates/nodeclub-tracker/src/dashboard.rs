@@ -19,7 +19,7 @@ use nodeclub_core::pi_watcher::Status;
 use nodeclub_core::scan::{self, ScanAgent, ScanOutput};
 use nodeclub_core::usage::UsageSnapshot;
 
-use crate::{macos, settings, tray};
+use crate::{macos, settings, theme, tray};
 
 thread_local! {
     /// The live tray handle, registered once from the main thread at launch
@@ -30,6 +30,8 @@ thread_local! {
 }
 
 /// Fixed at launch; mirrors the plan's `Paths` resolved once from env.
+/// Cloned for the views (provider filter caption, U6) and the scan.
+#[derive(Clone)]
 pub struct Paths {
     pub sessions_dir: PathBuf,
     pub history_file: PathBuf,
@@ -59,12 +61,7 @@ impl Paths {
 /// `snapshot` is None until the first refresh completes (R2: the UI shows
 /// "Loading pi stats…" — phase 3 renders that; the flag exists here).
 pub struct Dashboard {
-    pub agents: Vec<ScanAgent>,
-    pub pi_snapshot: UsageSnapshot,
-    pub opencode_snapshot: UsageSnapshot,
-    pub hermes_snapshot: UsageSnapshot,
-    pub history: nodeclub_core::history::PiUsageHistory,
-    pub last_refresh: Option<chrono::DateTime<chrono::Utc>>,
+    data: DashboardData,
     /// Re-entrancy guard (R3): set for the duration of one scan.
     is_refreshing: bool,
     /// The auto-refresh loop task; GPUI tasks cancel on drop (R4).
@@ -72,9 +69,6 @@ pub struct Dashboard {
     /// The currently running interval, so `start` can no-op unchanged.
     running_interval: Option<f64>,
     paths: Arc<Paths>,
-    /// Held for phase 3's settings window (interval change, verbose toggle).
-    #[allow(dead_code)]
-    settings: Arc<settings::AppSettings>,
     log_path: PathBuf,
     /// Whether the tray currently shows the working icon (swap on crossing).
     tray_working: bool,
@@ -83,9 +77,22 @@ pub struct Dashboard {
     pending_tray_swap: bool,
 }
 
-impl Dashboard {
-    pub fn new(settings: Arc<settings::AppSettings>, log_path: PathBuf) -> Self {
-        let home = dirs::home_dir().unwrap_or_default();
+/// The published view state, cloned out of `Dashboard` for rendering.
+///
+/// `Default` yields the pre-first-refresh state (R2: the UI shows
+/// "Loading pi stats…" until `last_refresh` is set).
+#[derive(Clone)]
+pub struct DashboardData {
+    pub agents: Vec<ScanAgent>,
+    pub pi_snapshot: UsageSnapshot,
+    pub opencode_snapshot: UsageSnapshot,
+    pub hermes_snapshot: UsageSnapshot,
+    pub history: nodeclub_core::history::PiUsageHistory,
+    pub last_refresh: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl Default for DashboardData {
+    fn default() -> Self {
         Self {
             agents: Vec::new(),
             pi_snapshot: UsageSnapshot::empty(),
@@ -93,19 +100,12 @@ impl Dashboard {
             hermes_snapshot: UsageSnapshot::empty(),
             history: nodeclub_core::history::PiUsageHistory::default(),
             last_refresh: None,
-            is_refreshing: false,
-            auto_refresh: None,
-            running_interval: None,
-            paths: Arc::new(Paths::from_home(&home)),
-            settings,
-            log_path,
-            tray_working: false,
-            pending_tray_swap: false,
         }
     }
+}
 
-    /// Combined view of the three sources (None until first refresh, R2).
-    #[allow(dead_code)] // phase 3's usage section reads this.
+impl DashboardData {
+    /// Combined view of the three sources (R2: empty until first refresh).
     pub fn combined(&self) -> UsageSnapshot {
         UsageSnapshot::merged(&[
             self.pi_snapshot.clone(),
@@ -119,6 +119,41 @@ impl Dashboard {
             .iter()
             .filter(|agent| agent.status == Status::Working)
             .count()
+    }
+}
+
+impl Dashboard {
+    /// A clone of the published state for the views.
+    pub fn data(&self) -> DashboardData {
+        self.data.clone()
+    }
+
+    pub fn new(paths: Arc<Paths>, log_path: PathBuf) -> Self {
+        Self {
+            data: DashboardData {
+                pi_snapshot: UsageSnapshot::empty(),
+                opencode_snapshot: UsageSnapshot::empty(),
+                hermes_snapshot: UsageSnapshot::empty(),
+                ..Default::default()
+            },
+            is_refreshing: false,
+            auto_refresh: None,
+            running_interval: None,
+            paths,
+            log_path,
+            tray_working: false,
+            pending_tray_swap: false,
+        }
+    }
+
+    /// Combined view of the three sources (None until first refresh, R2).
+    #[allow(dead_code)] // phase 3's usage section reads this.
+    pub fn combined(&self) -> UsageSnapshot {
+        self.data.combined()
+    }
+
+    pub fn working_count(&self) -> usize {
+        self.data.working_count()
     }
 
     /// Verbose-gated log line (R6/R8). The flag is the process-wide mirror
@@ -188,12 +223,14 @@ impl Dashboard {
         self.log(&scan::source_log_line("hermes", &output.hermes));
         self.log(&scan::agents_log_line(&output.agents));
 
-        self.pi_snapshot = output.pi;
-        self.opencode_snapshot = output.opencode;
-        self.hermes_snapshot = output.hermes;
-        self.history = output.history;
-        self.agents = output.agents;
-        self.last_refresh = Some(chrono::Utc::now());
+        self.data = DashboardData {
+            agents: output.agents,
+            pi_snapshot: output.pi,
+            opencode_snapshot: output.opencode,
+            hermes_snapshot: output.hermes,
+            history: output.history,
+            last_refresh: Some(chrono::Utc::now()),
+        };
 
         self.request_tray_swap();
     }
@@ -266,10 +303,9 @@ pub fn register_tray(tray: gpui_tray::Tray) {
 pub struct DashboardHandle(pub Entity<Dashboard>);
 impl Global for DashboardHandle {}
 
-/// Set the verbose flag mirror (called once from `main`).
-pub fn set_verbose_flag(enabled: bool) {
-    settings::set_verbose_flag(enabled);
-}
+/// Global holding the resolved scan paths for the views (U6 caption).
+pub struct DashboardPaths(pub Arc<Paths>);
+impl Global for DashboardPaths {}
 
 /// Launch the auto-refresh loop with the stored interval, and wire the
 /// tray-icon observer (entity notification → `flush_tray_swap` with `App`).
@@ -284,18 +320,15 @@ pub fn start(dashboard: Entity<Dashboard>, cx: &mut App) {
     })
     .detach();
 
-    let interval = cx
-        .global::<crate::AppSettingsStore>()
-        .0
-        .effective_refresh_interval();
+    let interval = cx.global::<crate::AppSettingsStore>().0.lock()
+        .map(|stored| stored.effective_refresh_interval())
+        .unwrap_or(settings::DEFAULT_REFRESH_INTERVAL);
     dashboard.update(cx, |dashboard, cx| {
         dashboard.start_auto_refresh(interval, cx);
     });
 }
 
-// MARK: - Popover (POC-fidelity content until phase 3)
-
-const POPOVER_WIDTH: Pixels = px(340.0);
+// MARK: - Popover (phase 3: U3, U10, R5)
 
 #[derive(Default)]
 pub struct PopoverState {
@@ -303,8 +336,7 @@ pub struct PopoverState {
 }
 impl Global for PopoverState {}
 
-/// Toggle the popover (tray click). Phase 3 replaces the POC content and the
-/// hide-on-deactivation with the real dashboard view.
+/// Toggle the popover (tray click). Opening triggers a refresh (R5).
 pub fn toggle_popover(cx: &mut App) {
     let existing = cx
         .global_mut::<PopoverState>()
@@ -332,12 +364,13 @@ pub fn toggle_popover(cx: &mut App) {
     let display_bounds = display.bounds();
     let menu_bar = display_bounds.size.height - display.visible_bounds().size.height;
 
-    let height = px(240.0);
+    let dashboard = cx.global::<DashboardHandle>().0.clone();
+    let height = popover_height(display.visible_bounds().size.height.as_f32(), &dashboard, cx);
     let mut origin = Point::new(
-        (cursor.x - POPOVER_WIDTH / 2.0).max(display_bounds.origin.x),
+        (cursor.x - theme::POPOVER_WIDTH / 2.0).max(display_bounds.origin.x),
         display_bounds.origin.y + menu_bar + px(4.0),
     );
-    let max_x = display_bounds.origin.x + display_bounds.size.width - POPOVER_WIDTH;
+    let max_x = display_bounds.origin.x + display_bounds.size.width - theme::POPOVER_WIDTH;
     origin.x = origin.x.min(max_x.max(display_bounds.origin.x));
     let max_y = display_bounds.origin.y + display_bounds.size.height - height;
     origin.y = origin.y.min(max_y.max(display_bounds.origin.y));
@@ -345,7 +378,7 @@ pub fn toggle_popover(cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin,
-            size: size(POPOVER_WIDTH, height),
+            size: size(theme::POPOVER_WIDTH, height),
         })),
         titlebar: None,
         window_background: gpui::WindowBackgroundAppearance::Blurred,
@@ -357,14 +390,12 @@ pub fn toggle_popover(cx: &mut App) {
         ..Default::default()
     };
 
-    let dashboard = cx.global::<DashboardHandle>().0.clone();
-    let task = cx.open_window(
-        options,
-        move |_, cx| cx.new(|_| PopoverView {
-            dashboard: dashboard.clone(),
-            did_register_deactivation: false,
-        }),
-    );
+    let task = cx.open_window(options, |_, cx| {
+        cx.new(|_| PopoverView {
+            did_register: false,
+            last_height: None,
+        })
+    });
     cx.spawn(async move |cx| {
         match task.await {
             Ok(handle) => {
@@ -375,24 +406,46 @@ pub fn toggle_popover(cx: &mut App) {
         }
     })
     .detach();
+
+    // R5: each popover open triggers a refresh.
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.refresh(cx);
+    });
 }
 
-/// Placeholder dashboard content — real UI arrives in phase 3.
+/// U3 sizing: content height up to `max(320, 0.75 × visibleFrame.height)`,
+/// plus divider + footer. Computed from pinned row metrics (GPUI 0.3.16 has
+/// no size-to-content — the phase-0 open question's computed fallback).
+fn popover_height(visible_frame_height: f32, dashboard: &Entity<Dashboard>, cx: &App) -> Pixels {
+    let content = dashboard.read_with(cx, |dashboard, _| {
+        crate::dashboard_view::estimated_dashboard_height(&dashboard.data())
+    });
+    let cap = px((320.0f32).max(visible_frame_height * 0.75));
+    let content = content.min(cap);
+    let chrome = crate::dashboard_view::popover_chrome_height();
+    (content + chrome).max(px(120.0))
+}
+
+/// The popover content: scrollable dashboard (U4–U9) + divider + footer
+/// (U10). Closes on deactivation after the first activation.
 struct PopoverView {
-    dashboard: Entity<Dashboard>,
-    /// Whether the deactivation observer is already registered (render runs
-    /// repeatedly; registering per render would stack subscriptions).
-    did_register_deactivation: bool,
+    did_register: bool,
+    /// Last height the window was sized to, so content changes resize it
+    /// once instead of every frame.
+    last_height: Option<Pixels>,
 }
 
 impl gpui::Render for PopoverView {
-    fn render(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        // POC check 4 / U3 seam: close when the popover loses focus *after*
-        // it has been focused at least once. A freshly opened window can
-        // report inactive before AppKit activates it, so the initial state
-        // must not trigger a close. Phase 3 hides instead of destroying.
-        if !self.did_register_deactivation {
-            self.did_register_deactivation = true;
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) -> impl gpui::IntoElement {
+        if !self.did_register {
+            self.did_register = true;
+            // Close when the popover loses focus after being focused (the
+            // freshly opened window can report inactive before AppKit
+            // activates it, so the first observation must not close).
             let mut seen_active = false;
             cx.observe_window_activation(window, move |_, window, cx| {
                 if window.is_window_active() {
@@ -405,98 +458,134 @@ impl gpui::Render for PopoverView {
             .detach();
         }
 
-        let dashboard = self.dashboard.read(cx);
-        let agents = dashboard.agents.clone();
-        let loading = dashboard.last_refresh.is_none();
+        let theme = theme::Theme::for_appearance(window.appearance());
+        let usage_period = cx
+            .global::<crate::AppSettingsStore>()
+            .0
+            .lock()
+            .map(|stored| stored.usage_period)
+            .unwrap_or_default();
+        let providers = cx.global::<crate::dashboard::DashboardPaths>().0.clone();
+        let dashboard_handle = cx.global::<DashboardHandle>().0.clone();
+        let data = dashboard_handle.read_with(cx, |dashboard, _| dashboard.data());
 
-        let mut root = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .text_size(px(12.0))
-            .text_color(gpui::white())
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .child(
-                        div()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_size(px(13.0))
-                            .child("Agents"),
-                    )
-                    .when(!agents.is_empty(), |this| {
-                        let working = dashboard.working_count();
-                        this.when(working > 0, |this| {
-                            this.child(
-                                div()
-                                    .text_color(gpui::rgba(0x30d158ff))
-                                    .child(format!("{working} working")),
-                            )
-                        })
-                    }),
-            );
-
-        if loading {
-            root = root.child(
-                div()
-                    .text_color(gpui::rgba(0xffffff80))
-                    .child("Loading pi stats…"),
-            );
-        } else if agents.is_empty() {
-            root = root.child(
-                div()
-                    .text_color(gpui::rgba(0xffffff80))
-                    .child("No agents detected"),
-            );
-        } else {
-            root = root.children(agents.iter().map(agent_row));
+        // Resize the window when the computed content height changes (data
+        // updates, period switches) — capped like the initial sizing.
+        let visible_height: f32 = window
+            .display(cx)
+            .map(|display| display.visible_bounds().size.height.as_f32())
+            .unwrap_or(800.0);
+        let height = popover_height(visible_height, &dashboard_handle, cx);
+        if self.last_height != Some(height) {
+            self.last_height = Some(height);
+            if let gpui::WindowBounds::Windowed(bounds) = window.window_bounds()
+                && bounds.size.height != height
+            {
+                window.resize(size(theme::POPOVER_WIDTH, height));
+            }
         }
 
-        root.child(
+        let content =
+            crate::dashboard_view::dashboard_view(&theme, &data, usage_period, &providers);
+
+        let mut root = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .text_color(theme.label_primary)
+            // GPUI's Blurred backdrop is transparent; paint a near-opaque
+            // fill so text stays readable over any wallpaper.
+            .bg(theme.popover_background);
+
+        // Scrollable content (U3).
+        root = root
+            // `.id()` upgrades the Div to a Stateful element, which is the
+            // only kind gpui 0.3.x lets carry scroll overflow.
+            .child(
+                div()
+                    .id("popover-scroll")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .child(content),
+            )
+            // Divider (U3).
+            .child(div().h(px(1.0)).bg(theme.separator));
+
+        // Footer (U10): version, spacer, Quit, gear.
+        root = root.child(
             div()
                 .flex()
-                .justify_between()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(12.0))
+                .pb(px(12.0))
+                .pt(px(4.0))
                 .child(
                     div()
-                        .id("quit")
+                        .flex_1()
+                        .text_size(theme::CAPTION_2)
+                        .text_color(theme.label_tertiary)
+                        .child(format!(
+                            "{} {} ({})",
+                            crate::build_info::NAME,
+                            crate::build_info::short_version(),
+                            crate::build_info::build()
+                        )),
+                )
+                .child(
+                    div()
+                        .id("footer-quit")
                         .cursor_pointer()
+                        .text_size(theme::CAPTION)
+                        .text_color(theme.label_secondary)
+                        .tooltip(|_, cx| {
+                            cx.new(|_| TooltipLabel("Quit NodeClub Tracker")).into()
+                        })
                         .child("Quit")
-                        .on_click(|_: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut App| {
+                        .on_click(|_, _, cx| {
                             cx.quit();
                         }),
                 )
-                .child(format!("v{}", crate::build_info::short_version())),
-        )
+                .child(
+                    div()
+                        .id("footer-gear")
+                        .cursor_pointer()
+                        .text_size(theme::CAPTION)
+                        .text_color(theme.label_secondary)
+                        .tooltip(|_, cx| {
+                            cx.new(|_| TooltipLabel("Settings…")).into()
+                        })
+                        .child("⚙")
+                        .on_click(|_, _, cx| {
+                            cx.dispatch_action(&crate::actions::OpenSettings);
+                        }),
+                ),
+        );
+        root
     }
 }
 
-/// One agent row: dot, project, spacer, status, relative time (U5 at POC
-/// fidelity; phase 3 does the real layout).
-fn agent_row(agent: &ScanAgent) -> impl gpui::IntoElement {
-    let (dot_color, status_text, status_color) = match agent.status {
-        Status::Working => (gpui::rgba(0x30d158ff), "working", gpui::rgba(0x30d158ff)),
-        Status::Idle => (gpui::rgba(0xffffff66), "idle", gpui::rgba(0xffffff80)),
-    };
-    let now = chrono::Utc::now();
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(
-            div()
-                .size(px(7.0))
-                .rounded_full()
-                .bg(dot_color),
-        )
-        .child(div().flex_1().truncate().child(agent.project.clone()))
-        .child(div().text_color(status_color).child(status_text))
-        .child(
-            div()
-                .text_color(gpui::rgba(0xffffff66))
-                .child(nodeclub_core::format::relative_time(agent.last_activity, now)),
-        )
-}
+/// Minimal tooltip view (U10 accessibility labels double as hover hints).
+/// Same backdrop treatment as the chart tooltips: gpui sizes to content,
+/// the view paints the charcoal background.
+struct TooltipLabel(&'static str);
 
+impl gpui::Render for TooltipLabel {
+    fn render(&mut self, window: &mut gpui::Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        use gpui::WindowAppearance;
+        let background = match window.appearance() {
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => {
+                gpui::Hsla { h: 0.0, s: 0.0, l: 0.28, a: 1.0 }
+            }
+            _ => gpui::Hsla { h: 0.0, s: 0.0, l: 0.16, a: 1.0 },
+        };
+        div()
+            .px(px(8.0))
+            .py(px(5.0))
+            .rounded(px(5.0))
+            .bg(background)
+            .text_size(px(11.0))
+            .text_color(gpui::white())
+            .child(self.0)
+    }
+}

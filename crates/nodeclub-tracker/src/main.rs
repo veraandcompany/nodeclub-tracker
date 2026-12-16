@@ -1,28 +1,31 @@
-//! NodeClub Tracker — menu-bar app (phase 2 app shell).
+//! NodeClub Tracker — menu-bar app (phase 3: app shell + UI parity).
 //!
 //! Port of `TaskbarApp.swift` + `AppDelegate.swift`: install crash handlers →
 //! load settings (one-time UserDefaults import) → launch log line → GPUI app
-//! with the tray, the `Dashboard` state, and the auto-refresh loop. The
-//! popover content stays at POC fidelity until phase 3 (UI parity).
+//! with the tray, the `Dashboard` state, the auto-refresh loop, the popover
+//! (U3–U10), and the settings window (S1–S6).
 //!
 //! Run with `cargo run -p nodeclub-tracker` (needs a GUI session; the app is
 //! menu-bar-only — `LSUIElement` comes from the packaged bundle in phase 4).
 
+mod actions;
 mod build_info;
 mod dashboard;
+mod dashboard_view;
 mod icon;
 mod macos;
 mod paths;
 mod settings;
+mod settings_window;
+mod theme;
 mod tray;
 
-use gpui::{actions, App, AppContext, Global};
+use gpui::{App, AppContext, Global};
 use gpui_platform::application;
 use nodeclub_core::logger;
 
-
-// GPUI actions (mirrors the plan: tray click, footer quit).
-actions!(nodeclub_tracker, [TogglePopover, Quit]);
+use crate::actions::{OpenSettings, Quit, SetUsagePeriod, TogglePopover};
+use crate::settings::AppSettings;
 
 fn main() {
     let home = dirs::home_dir().unwrap_or_default();
@@ -36,7 +39,7 @@ fn main() {
     let settings = settings::load(&home);
 
     // 3. Launch line (verbose-gated like 0.5.0).
-    dashboard::set_verbose_flag(settings.verbose_logging);
+    settings::set_verbose_flag(settings.verbose_logging);
     if settings.verbose_logging {
         logger::append_line(
             logger::Level::Info,
@@ -47,21 +50,27 @@ fn main() {
         );
     }
 
-    let settings = std::sync::Arc::new(settings);
+    let paths = std::sync::Arc::new(dashboard::Paths::from_home(&home));
     application()
         .with_quit_mode(gpui::QuitMode::Explicit)
         .run(move |cx: &mut App| {
+            // U1: menu-bar-only app, no Dock icon, no app menu.
+            cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
+
             cx.set_global(macos::ActivationBridge);
-            cx.set_global(AppSettingsStore(std::sync::Arc::clone(&settings)));
+            cx.set_global(AppSettingsStore(std::sync::Arc::new(std::sync::Mutex::new(
+                settings.clone(),
+            ))));
+            cx.set_global(dashboard::DashboardPaths(std::sync::Arc::clone(&paths)));
             cx.set_global(dashboard::PopoverState::default());
             cx.on_action(|_: &TogglePopover, cx| dashboard::toggle_popover(cx));
             cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
+            cx.on_action(|action: &SetUsagePeriod, cx| set_usage_period(action, cx));
 
             // 4. Tray (menu-less; primary click toggles the popover).
             let tray_icon = gpui_tray::Tray::builder()
-                .icon(
-                    tray::build_tray_icon(false).expect("tray icon builds"),
-                )
+                .icon(tray::build_tray_icon(false).expect("tray icon builds"))
                 .tooltip("NodeClub Tracker")
                 .on_activate(TogglePopover)
                 .build(cx)
@@ -69,9 +78,23 @@ fn main() {
             dashboard::register_tray(tray_icon);
 
             // 5. Dashboard state + auto-refresh with the stored interval.
-            let dashboard = cx.new(|_| dashboard::Dashboard::new(settings, log_path.clone()));
+            let dashboard = cx.new(|_| {
+                dashboard::Dashboard::new(std::sync::Arc::clone(&paths), log_path.clone())
+            });
             cx.set_global(dashboard::DashboardHandle(dashboard.clone()));
             dashboard::start(dashboard, cx);
+
+            // Test hook (off by default): auto-open the popover shortly after
+            // launch so headless-ish smoke runs can verify the UI renders.
+            if std::env::var_os("NODECLUB_AUTOOPEN_POPOVER").is_some() {
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(2))
+                        .await;
+                    cx.update(|app| app.dispatch_action(&actions::TogglePopover));
+                })
+                .detach();
+            }
 
             // 6. Clean shutdown line distinguishes clean quits from kills.
             let shutdown_path = log_path.clone();
@@ -90,6 +113,20 @@ fn main() {
         });
 }
 
-/// Wrapper global so `AppSettings` (an Arc) is addressable by type.
-struct AppSettingsStore(std::sync::Arc<settings::AppSettings>);
+/// U6: persist the usage-period selection and redraw open windows so the
+/// segmented control and hero number update.
+fn set_usage_period(action: &SetUsagePeriod, cx: &mut App) {
+    let store = cx.global::<AppSettingsStore>().0.clone();
+    if let Ok(mut stored) = store.lock() {
+        stored.usage_period = action.0;
+        let home = dirs::home_dir().unwrap_or_default();
+        settings::write(&stored, &paths::settings_file(&home));
+    }
+    cx.refresh_windows();
+}
+
+/// Wrapper global so the settings are addressable by type; an `Arc<Mutex<…>>`
+/// because the settings UI mutates them (S5) from event handlers.
+#[derive(Clone)]
+struct AppSettingsStore(std::sync::Arc<std::sync::Mutex<AppSettings>>);
 impl Global for AppSettingsStore {}

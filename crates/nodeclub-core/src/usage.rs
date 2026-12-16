@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::{Add, AddAssign};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Additive token/cost totals from agent session data.
@@ -87,7 +87,17 @@ pub struct UsageSnapshot {
     pub today: PiUsage,
     pub by_model: HashMap<String, PiUsage>,
     pub today_by_model: HashMap<String, PiUsage>,
+    /// Per-model usage bucketed by day key ("yyyy-MM-dd"), so the UI can
+    /// slice the model split by calendar period (Today/Month/Year).
+    pub by_model_by_day: HashMap<String, HashMap<String, PiUsage>>,
     pub by_day: HashMap<String, PiUsage>,
+    /// Usage bucketed by local hour (`history::hour_key`), powering the
+    /// Today view's hourly chart. Live-scan data only (history backfill is
+    /// daily).
+    pub by_hour: HashMap<String, PiUsage>,
+    /// Per-project usage bucketed by day key, keyed by project path — the
+    /// period-scoped Projects list (Today/Month/Year).
+    pub by_project_by_day: HashMap<String, HashMap<String, PiUsage>>,
     pub by_project: Vec<PiProjectUsage>,
     pub session_count: i64,
     pub collected_at: DateTime<Utc>,
@@ -101,11 +111,81 @@ impl UsageSnapshot {
             today: PiUsage::ZERO,
             by_model: HashMap::new(),
             today_by_model: HashMap::new(),
+            by_model_by_day: HashMap::new(),
             by_day: HashMap::new(),
+            by_hour: HashMap::new(),
+            by_project_by_day: HashMap::new(),
             by_project: Vec::new(),
             session_count: 0,
             collected_at: DateTime::<Utc>::MIN_UTC,
         }
+    }
+
+    /// Per-model usage within a calendar period, keyed by model — the same
+    /// Today/Month/Year scopes as `history::period` (Month/Year are day-key
+    /// prefix filters on the local date).
+    pub fn by_model_for_period(
+        &self,
+        period: crate::history::PiUsagePeriod,
+        now: DateTime<Utc>,
+        offset: FixedOffset,
+    ) -> HashMap<String, PiUsage> {
+        use crate::history::PiUsagePeriod;
+        match period {
+            PiUsagePeriod::Day => self.today_by_model.clone(),
+            PiUsagePeriod::Month | PiUsagePeriod::Year => {
+                let local = now.with_timezone(&offset);
+                let prefix = match period {
+                    PiUsagePeriod::Month => format!("{:04}-{:02}", local.year(), local.month()),
+                    _ => format!("{:04}", local.year()),
+                };
+                let mut out: HashMap<String, PiUsage> = HashMap::new();
+                for (model, days) in &self.by_model_by_day {
+                    for (day, usage) in days {
+                        if day.starts_with(&prefix) {
+                            *out.entry(model.clone()).or_default() += *usage;
+                        }
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    /// Per-project usage within a calendar period (same scopes as
+    /// `by_model_for_period`), sorted by tokens descending, zero-usage
+    /// projects dropped.
+    pub fn by_project_for_period(
+        &self,
+        period: crate::history::PiUsagePeriod,
+        now: DateTime<Utc>,
+        offset: FixedOffset,
+    ) -> Vec<(String, PiUsage)> {
+        use crate::history::PiUsagePeriod;
+        let mut out: Vec<(String, PiUsage)> = Vec::new();
+        for (path, days) in &self.by_project_by_day {
+            let usage = match period {
+                PiUsagePeriod::Day => {
+                    let key = crate::history::day_key(now, offset);
+                    days.get(&key).copied().unwrap_or(PiUsage::ZERO)
+                }
+                PiUsagePeriod::Month | PiUsagePeriod::Year => {
+                    let local = now.with_timezone(&offset);
+                    let prefix = match period {
+                        PiUsagePeriod::Month => format!("{:04}-{:02}", local.year(), local.month()),
+                        _ => format!("{:04}", local.year()),
+                    };
+                    days.iter()
+                        .filter(|(day, _)| day.starts_with(&prefix))
+                        .fold(PiUsage::ZERO, |acc, (_, usage)| acc + *usage)
+                }
+            };
+            if usage.total_tokens > 0 || usage.cost > 0.0 {
+                out.push((path.clone(), usage));
+            }
+        }
+        out.sort_by_key(|(_, usage)| std::cmp::Reverse(usage.total_tokens));
+        out
     }
 
     /// Combine snapshots from any number of sources (pi, OpenCode, Hermes, …).
@@ -130,9 +210,27 @@ fn merge_pair(a: UsageSnapshot, b: UsageSnapshot) -> UsageSnapshot {
     for (model, usage) in b.today_by_model {
         *today_by_model.entry(model).or_default() += usage;
     }
+    let mut by_model_by_day = a.by_model_by_day;
+    for (model, days) in b.by_model_by_day {
+        let entry = by_model_by_day.entry(model).or_default();
+        for (day, usage) in days {
+            *entry.entry(day).or_default() += usage;
+        }
+    }
     let mut by_day = a.by_day;
     for (day, usage) in b.by_day {
         *by_day.entry(day).or_default() += usage;
+    }
+    let mut by_hour = a.by_hour;
+    for (hour, usage) in b.by_hour {
+        *by_hour.entry(hour).or_default() += usage;
+    }
+    let mut by_project_by_day = a.by_project_by_day;
+    for (path, days) in b.by_project_by_day {
+        let entry = by_project_by_day.entry(path).or_default();
+        for (day, usage) in days {
+            *entry.entry(day).or_default() += usage;
+        }
     }
     let mut projects = a.by_project;
     for project in b.by_project {
@@ -156,7 +254,10 @@ fn merge_pair(a: UsageSnapshot, b: UsageSnapshot) -> UsageSnapshot {
         today: a.today + b.today,
         by_model,
         today_by_model,
+        by_model_by_day,
         by_day,
+        by_hour,
+        by_project_by_day,
         by_project: sort_projects(projects),
         session_count: a.session_count + b.session_count,
         collected_at: a.collected_at.max(b.collected_at),

@@ -17,12 +17,18 @@ use crate::macos;
 /// UserDefaults keys from 0.5.0 (import source; not written afterwards).
 pub(crate) const REFRESH_INTERVAL_KEY: &str = "refreshInterval";
 pub(crate) const VERBOSE_LOGGING_KEY: &str = "verboseLogging";
+pub(crate) const USAGE_PERIOD_KEY: &str = "usagePeriod";
 
-pub const DEFAULT_REFRESH_INTERVAL: f64 = 20.0;
+/// Fallback cadence. 0.5.0 defaulted to 20 s, but 20 s is no longer a
+/// picker option, so the fallback (and UserDefaults-imported values outside
+/// the list) settle on the shortest offered cadence.
+pub const DEFAULT_REFRESH_INTERVAL: f64 = 30.0;
 
 /// Picker options for the refresh interval, in seconds (S3).
 #[allow(dead_code)] // phase 3's settings window renders the picker.
-pub const REFRESH_INTERVALS: [f64; 5] = [10.0, 20.0, 30.0, 60.0, 120.0];
+/// Picker cadences: 30s, 5m, 30m, 1h, 5h (0.6.0 spans longer timelines;
+/// 0.5.0 offered 10–120 s only).
+pub const REFRESH_INTERVALS: [f64; 5] = [30.0, 300.0, 1800.0, 3600.0, 18000.0];
 
 /// The persisted settings. All fields have 0.5.0-compatible defaults, so a
 /// missing/corrupt file degrades to defaults (degrade, don't fail).
@@ -33,6 +39,54 @@ pub struct AppSettings {
     pub refresh_interval: f64,
     /// Verbose logging toggle (R8).
     pub verbose_logging: bool,
+    /// Persisted Usage period selection (U6): "Today" / "Month" / "Year".
+    pub usage_period: UsagePeriod,
+    /// Last settings-window frame as [x, y, width, height] in GPUI points
+    /// (S1); None → centered on first open.
+    pub settings_window_frame: Option<[f32; 4]>,
+}
+
+/// The Usage period selection (U6), persisted as its raw label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum UsagePeriod {
+    #[default]
+    Today,
+    Month,
+    Year,
+}
+
+impl AppSettings {
+    /// Parse the persisted usage-period label ("Today"/"Month"/"Year").
+    pub fn usage_period_from_label(label: &str) -> UsagePeriod {
+        UsagePeriod::from_label(label)
+    }
+}
+
+impl UsagePeriod {
+    pub fn label(self) -> &'static str {
+        match self {
+            UsagePeriod::Today => "Today",
+            UsagePeriod::Month => "Month",
+            UsagePeriod::Year => "Year",
+        }
+    }
+
+    pub fn from_label(label: &str) -> Self {
+        match label {
+            "Month" => UsagePeriod::Month,
+            "Year" => UsagePeriod::Year,
+            _ => UsagePeriod::Today,
+        }
+    }
+
+    /// The core period enum for history/series math (U6).
+    pub fn core(self) -> nodeclub_core::history::PiUsagePeriod {
+        match self {
+            UsagePeriod::Today => nodeclub_core::history::PiUsagePeriod::Day,
+            UsagePeriod::Month => nodeclub_core::history::PiUsagePeriod::Month,
+            UsagePeriod::Year => nodeclub_core::history::PiUsagePeriod::Year,
+        }
+    }
 }
 
 impl Default for AppSettings {
@@ -40,6 +94,8 @@ impl Default for AppSettings {
         Self {
             refresh_interval: DEFAULT_REFRESH_INTERVAL,
             verbose_logging: false,
+            usage_period: UsagePeriod::default(),
+            settings_window_frame: None,
         }
     }
 }
@@ -47,11 +103,12 @@ impl Default for AppSettings {
 impl AppSettings {
     /// `Every N seconds` / `Every minute` / `Every 2 minutes` (S3 labels).
     #[allow(dead_code)] // phase 3's settings window renders the picker.
+    /// Short picker label: "30s", "5m", "30m", "1h", "5h".
     pub fn refresh_label(seconds: f64) -> String {
         match seconds as i64 {
-            60 => "Every minute".to_string(),
-            120 => "Every 2 minutes".to_string(),
-            n => format!("Every {n} seconds"),
+            n if n % 3600 == 0 => format!("{}h", n / 3600),
+            n if n % 60 == 0 => format!("{}m", n / 60),
+            n => format!("{n}s"),
         }
     }
 
@@ -85,7 +142,29 @@ pub fn load(home: &Path) -> AppSettings {
 
 fn read_file(path: &Path) -> Option<AppSettings> {
     let data = std::fs::read(path).ok()?;
-    serde_json::from_slice(&data).ok()
+    let mut settings: AppSettings = serde_json::from_slice(&data).ok()?;
+    // Snap stored/imported cadences (0.5.0 wrote 10–120 s values) onto the
+    // current picker options so the settings window always marks one.
+    settings.refresh_interval = snap_interval(settings.refresh_interval);
+    Some(settings)
+}
+
+/// Nearest offered interval; non-positive values fall back to the default.
+fn snap_interval(seconds: f64) -> f64 {
+    if seconds <= 0.0 {
+        return DEFAULT_REFRESH_INTERVAL;
+    }
+    REFRESH_INTERVALS
+        .iter()
+        .copied()
+        .reduce(|best, candidate| {
+            if (candidate - seconds).abs() < (best - seconds).abs() {
+                candidate
+            } else {
+                best
+            }
+        })
+        .unwrap_or(DEFAULT_REFRESH_INTERVAL)
 }
 
 /// Persist atomically (temp sibling + rename), matching history saves.
@@ -113,7 +192,6 @@ pub fn verbose_enabled() -> bool {
     VERBOSE.load(Ordering::Relaxed)
 }
 
-#[allow(dead_code)] // phase 3's settings toggle writes this (S5).
 pub fn set_verbose_enabled(enabled: bool) {
     VERBOSE.store(enabled, Ordering::Relaxed);
 }

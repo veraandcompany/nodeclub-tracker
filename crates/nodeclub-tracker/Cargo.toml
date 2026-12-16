@@ -12,6 +12,7 @@ nodeclub-core = { path = "../nodeclub-core" }
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+anyhow.workspace = true
 dirs.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

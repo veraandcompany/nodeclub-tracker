@@ -5,19 +5,37 @@
 
 use chrono::{DateTime, Utc};
 
-/// "999", "1.2k", "1.5M" (A9). Trailing `.0` stripped, so 999,950 → "1000k".
+/// "999", "1.2k", "19.9M", "1.15B", "2.33T" (A9, extended in 0.6.0).
+/// Scaled values keep three significant digits — two decimals under 10
+/// (`1.15B`), one at 10+ (`19.9M`) — with trailing zeros stripped, so
+/// 999,950,000 → "1B" (never "1000M"). Deliberate divergences from Swift's
+/// `PiUsageFormat.tokens` (which caps at M and always uses one decimal): the
+/// B/T units and the extra precision. The k carry keeps the Swift quirk
+/// (999,950 → "1000k") for log/parity stability.
 pub fn tokens(count: i64) -> String {
     fn scaled(value: f64, suffix: &str) -> String {
-        let mut text = format!("{value:.1}");
-        if let Some(stripped) = text.strip_suffix(".0") {
-            text = stripped.to_string();
+        let decimals = if value < 10.0 { 2 } else { 1 };
+        let mut text = format!("{value:.decimals$}");
+        if text.contains('.') {
+            // "1.10" → "1.1", "1.00" → "1".
+            while text.ends_with('0') {
+                text.pop();
+            }
+            if text.ends_with('.') {
+                text.pop();
+            }
         }
         format!("{text}{suffix}")
     }
     match count {
         ..=999 => format!("{count}"),
         ..=999_999 => scaled(count as f64 / 1_000.0, "k"),
-        _ => scaled(count as f64 / 1_000_000.0, "M"),
+        // 999,950,000 would render "1000M"; roll over to "1B" instead.
+        ..=999_949_999 => scaled(count as f64 / 1_000_000.0, "M"),
+        ..=999_999_999 => scaled(count as f64 / 1_000_000_000.0, "B"),
+        ..=999_949_999_999 => scaled(count as f64 / 1_000_000_000.0, "B"),
+        // T is the ceiling: anything past ~1000T keeps a long "T" number.
+        _ => scaled(count as f64 / 1_000_000_000_000.0, "T"),
     }
 }
 

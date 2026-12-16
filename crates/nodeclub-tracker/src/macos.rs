@@ -15,14 +15,25 @@ use crate::settings::AppSettings;
 /// `bool(forKey:)` returns false when unset.
 #[cfg(target_os = "macos")]
 pub fn import_user_defaults() -> AppSettings {
-    use objc2_foundation::NSUserDefaults;
+    use objc2_foundation::{NSString, NSUserDefaults};
 
     let defaults = NSUserDefaults::standardUserDefaults();
-    let refresh_key = objc2_foundation::NSString::from_str(crate::settings::REFRESH_INTERVAL_KEY);
-    let verbose_key = objc2_foundation::NSString::from_str(crate::settings::VERBOSE_LOGGING_KEY);
+    let refresh_key = NSString::from_str(crate::settings::REFRESH_INTERVAL_KEY);
+    let verbose_key = NSString::from_str(crate::settings::VERBOSE_LOGGING_KEY);
+    let period_key = NSString::from_str(crate::settings::USAGE_PERIOD_KEY);
+    // "usagePeriod" was stored via @AppStorage as the PiUsagePeriod raw
+    // value; absent ⇒ .day (Swift's default).
+    let usage_period = defaults
+        .objectForKey(&period_key)
+        .and_then(|object| object.downcast::<NSString>().ok())
+        .map(|s| s.to_string())
+        .map(|label| AppSettings::usage_period_from_label(&label))
+        .unwrap_or_default();
     AppSettings {
         refresh_interval: defaults.doubleForKey(&refresh_key),
         verbose_logging: defaults.boolForKey(&verbose_key),
+        usage_period,
+        settings_window_frame: None,
     }
 }
 

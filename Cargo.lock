@@ -2963,6 +2963,7 @@ dependencies = [
 name = "nodeclub-tracker"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
  "dirs 6.0.0",
  "gpui-pre",

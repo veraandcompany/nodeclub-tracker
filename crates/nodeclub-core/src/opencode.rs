@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, FixedOffset, Utc};
 
-use crate::history::{day_key, start_of_local_day};
+use crate::history::{day_key, hour_key, start_of_local_day};
 use crate::pi_reader::default_providers;
 use crate::sqlite_util;
 use crate::usage::{PiProjectUsage, PiUsage, UsageSnapshot, sort_projects};
@@ -78,7 +78,10 @@ pub fn snapshot(
     let mut today = PiUsage::ZERO;
     let mut by_model: HashMap<String, PiUsage> = HashMap::new();
     let mut today_by_model: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_model_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut by_day: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_hour: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_project_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut projects: HashMap<String, PiProjectUsage> = HashMap::new();
     let mut sessions_by_project: HashMap<String, HashSet<String>> = HashMap::new();
     let mut session_ids: HashSet<String> = HashSet::new();
@@ -142,14 +145,26 @@ pub fn snapshot(
         };
 
         all_time += usage;
-        *by_day
-            .entry(day_key(timestamp, day_offset))
+        let day = day_key(timestamp, day_offset);
+        *by_day.entry(day.clone()).or_default() += usage;
+        *by_hour
+            .entry(hour_key(timestamp, day_offset))
+            .or_default() += usage;
+        *by_project_by_day
+            .entry(directory.clone())
+            .or_default()
+            .entry(day.clone())
             .or_default() += usage;
         if timestamp >= day_start && timestamp <= now {
             today += usage;
         }
         if let Some(model) = sqlite_util::col_text(row, 4) {
             *by_model.entry(model.clone()).or_default() += usage;
+            *by_model_by_day
+                .entry(model.clone())
+                .or_default()
+                .entry(day.clone())
+                .or_default() += usage;
             if timestamp >= day_start && timestamp <= now {
                 *today_by_model.entry(model).or_default() += usage;
             }
@@ -191,7 +206,10 @@ pub fn snapshot(
         today,
         by_model,
         today_by_model,
+        by_model_by_day,
         by_day,
+        by_hour,
+        by_project_by_day,
         by_project: sort_projects(by_project),
         session_count: session_ids.len() as i64,
         collected_at: now,

@@ -24,7 +24,7 @@ use std::time::Duration;
 use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::endpoint::is_node_club;
-use crate::history::{day_key, start_of_local_day};
+use crate::history::{day_key, hour_key, start_of_local_day};
 use crate::pi_watcher::Status;
 use crate::sqlite_util;
 use crate::usage::{PiProjectUsage, PiUsage, UsageSnapshot, sort_projects};
@@ -209,7 +209,10 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
     let mut today = PiUsage::ZERO;
     let mut by_model: HashMap<String, PiUsage> = HashMap::new();
     let mut today_by_model: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_model_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut by_day: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_hour: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_project_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut projects: HashMap<String, PiProjectUsage> = HashMap::new();
     let mut project_sessions: HashMap<String, HashSet<String>> = HashMap::new();
     let mut session_ids: HashSet<String> = HashSet::new();
@@ -228,18 +231,32 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
         };
 
         all_time += usage;
-        *by_day
-            .entry(day_key(row.started_at, day_offset))
+        let day = day_key(row.started_at, day_offset);
+        *by_day.entry(day.clone()).or_default() += usage;
+        *by_hour
+            .entry(hour_key(row.started_at, day_offset))
+            .or_default() += usage;
+        let path = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()).unwrap_or("");
+        *by_project_by_day
+            .entry(path.to_string())
+            .or_default()
+            .entry(day.clone())
             .or_default() += usage;
         if row.started_at >= day_start && row.started_at <= now {
             today += usage;
         }
         if let Some(model) = row.model.as_deref().filter(|model| !model.is_empty()) {
             *by_model.entry(model.to_string()).or_default() += usage;
+            *by_model_by_day
+                .entry(model.to_string())
+                .or_default()
+                .entry(day.clone())
+                .or_default() += usage;
             if row.started_at >= day_start && row.started_at <= now {
                 *today_by_model.entry(model.to_string()).or_default() += usage;
             }
-        }        session_ids.insert(row.session_id.clone());
+        }
+        session_ids.insert(row.session_id.clone());
 
         let path = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()).unwrap_or("");
         let name = if path.is_empty() {
@@ -276,7 +293,10 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
         today,
         by_model,
         today_by_model,
+        by_model_by_day,
         by_day,
+        by_hour,
+        by_project_by_day,
         by_project,
         session_count: session_ids.len() as i64,
         collected_at: now,

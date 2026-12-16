@@ -12,7 +12,7 @@ use std::path::Path;
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Deserialize;
 
-use crate::history::{day_key, start_of_local_day};
+use crate::history::{day_key, hour_key, start_of_local_day};
 use crate::usage::{PiProjectUsage, PiTurn, PiUsage, UsageSnapshot};
 use crate::util::{last_path_component, walk_jsonl};
 
@@ -136,7 +136,10 @@ pub fn snapshot(
     let mut today = PiUsage::ZERO;
     let mut by_model: HashMap<String, PiUsage> = HashMap::new();
     let mut today_by_model: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_model_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut by_day: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_hour: HashMap<String, PiUsage> = HashMap::new();
+    let mut by_project_by_day: HashMap<String, HashMap<String, PiUsage>> = HashMap::new();
     let mut projects: HashMap<String, PiProjectUsage> = HashMap::new();
     let mut session_count = 0i64;
 
@@ -177,9 +180,23 @@ pub fn snapshot(
 
         for turn in turns {
             all_time += turn.usage;
-            *by_day
-                .entry(day_key(turn.timestamp, day_offset))
+            let day = day_key(turn.timestamp, day_offset);
+            *by_day.entry(day.clone()).or_default() += turn.usage;
+            *by_hour
+                .entry(hour_key(turn.timestamp, day_offset))
                 .or_default() += turn.usage;
+            *by_project_by_day
+                .entry(cwd.clone())
+                .or_default()
+                .entry(day.clone())
+                .or_default() += turn.usage;
+            if let Some(model) = &turn.model {
+                *by_model_by_day
+                    .entry(model.clone())
+                    .or_default()
+                    .entry(day.clone())
+                    .or_default() += turn.usage;
+            }
             // P9: today only for turns within [start of local day, now];
             // future turns still count in by_day/all_time.
             if turn.timestamp >= day_start && turn.timestamp <= now {
@@ -189,6 +206,7 @@ pub fn snapshot(
                     *today_by_model.entry(model.clone()).or_default() += turn.usage;
                 }
             }
+
             if let Some(model) = &turn.model {
                 *by_model.entry(model.clone()).or_default() += turn.usage;
             }
@@ -206,7 +224,10 @@ pub fn snapshot(
         today,
         by_model,
         today_by_model,
+        by_model_by_day,
         by_day,
+        by_hour,
+        by_project_by_day,
         by_project: crate::usage::sort_projects(projects.into_values().collect()),
         session_count,
         collected_at: now,

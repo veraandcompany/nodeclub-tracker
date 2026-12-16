@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Timelike, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::usage::PiUsage;
@@ -26,6 +26,19 @@ pub fn day_key(timestamp: DateTime<Utc>, offset: FixedOffset) -> String {
         local.year(),
         local.month(),
         local.day()
+    )
+}
+
+/// Local hour key `%04d-%02d-%02d %H` (0.6.0: hourly chart granularity for
+/// the Today view), at the injected offset.
+pub fn hour_key(timestamp: DateTime<Utc>, offset: FixedOffset) -> String {
+    let local = timestamp.with_timezone(&offset);
+    format!(
+        "{:04}-{:02}-{:02} {:02}",
+        local.year(),
+        local.month(),
+        local.day(),
+        local.hour()
     )
 }
 
