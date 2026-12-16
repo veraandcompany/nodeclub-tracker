@@ -358,14 +358,18 @@ pub fn toggle_popover(cx: &mut App) {
     };
 
     let dashboard = cx.global::<DashboardHandle>().0.clone();
-    let task = cx.open_window(options, move |_, cx| cx.new(|_| PopoverView { dashboard }));
+    let task = cx.open_window(
+        options,
+        move |_, cx| cx.new(|_| PopoverView {
+            dashboard: dashboard.clone(),
+            did_register_deactivation: false,
+        }),
+    );
     cx.spawn(async move |cx| {
         match task.await {
             Ok(handle) => {
                 let handle: gpui::AnyWindowHandle = handle.into();
-                let _ = handle.update(cx, |_, window, _| {
-                    window.remove_window();
-                });
+                cx.update_global::<PopoverState, _>(|state, _| state.window = Some(handle));
             }
             Err(e) => eprintln!("failed to open popover: {e}"),
         }
@@ -376,19 +380,30 @@ pub fn toggle_popover(cx: &mut App) {
 /// Placeholder dashboard content — real UI arrives in phase 3.
 struct PopoverView {
     dashboard: Entity<Dashboard>,
+    /// Whether the deactivation observer is already registered (render runs
+    /// repeatedly; registering per render would stack subscriptions).
+    did_register_deactivation: bool,
 }
 
 impl gpui::Render for PopoverView {
     fn render(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        // POC check 4: hide (close) when the popover loses focus. Phase 3
-        // hides instead of destroying; the observer seam is what matters.
-        cx.observe_window_activation(window, |_, window, cx| {
-            if !window.is_window_active() {
-                window.remove_window();
-                cx.global_mut::<PopoverState>().window = None;
-            }
-        })
-        .detach();
+        // POC check 4 / U3 seam: close when the popover loses focus *after*
+        // it has been focused at least once. A freshly opened window can
+        // report inactive before AppKit activates it, so the initial state
+        // must not trigger a close. Phase 3 hides instead of destroying.
+        if !self.did_register_deactivation {
+            self.did_register_deactivation = true;
+            let mut seen_active = false;
+            cx.observe_window_activation(window, move |_, window, cx| {
+                if window.is_window_active() {
+                    seen_active = true;
+                } else if seen_active {
+                    window.remove_window();
+                    cx.global_mut::<PopoverState>().window = None;
+                }
+            })
+            .detach();
+        }
 
         let dashboard = self.dashboard.read(cx);
         let agents = dashboard.agents.clone();
