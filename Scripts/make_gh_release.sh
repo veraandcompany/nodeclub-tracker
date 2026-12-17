@@ -1,12 +1,14 @@
 #!/bin/bash
-# One-shot GitHub release: preflight, build DMG + SHA-256, tag, push, publish.
+# One-shot GitHub release: preflight, build DMG + SHA-256 + app zip, tag, push, publish.
 #
 # The version is read from the workspace Cargo.toml — bump and commit it
 # BEFORE running (the bundle stamp comes from the same source).
 # The tag points at the current HEAD, so the release always matches the checked-out code.
 #
 # Usage: ./Scripts/make_gh_release.sh ["release notes"] [--draft] [--prerelease]
-#   notes:  optional; default = commit subjects since the last tag (oldest first)
+#   notes:  optional; default = commit subjects since the last tag (oldest first).
+#           Options must start with `--`; any other argument is notes — even when
+#           it starts with "- ", so bullet-point notes work as-is.
 #   flags:  forwarded to `gh release create`
 set -euo pipefail
 
@@ -18,6 +20,7 @@ VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT/Cargo.toml" | head -1)"
 TAG="v$VERSION"
 DMG="$ROOT/dist/$APP_NAME-$VERSION.dmg"
 SHA="$DMG.sha256"
+ZIP="$ROOT/dist/$APP_NAME-$VERSION.zip"
 
 NOTES=""
 GH_FLAGS=""
@@ -25,7 +28,7 @@ for arg in "$@"; do
     case "$arg" in
         --draft)      GH_FLAGS="$GH_FLAGS --draft" ;;
         --prerelease) GH_FLAGS="$GH_FLAGS --prerelease" ;;
-        -*)           echo "error: unknown option: $arg (only --draft / --prerelease)" >&2; exit 1 ;;
+        --*)          echo "error: unknown option: $arg (only --draft / --prerelease)" >&2; exit 1 ;;
         *)
             if [ -n "$NOTES" ]; then
                 echo "error: extra positional argument: $arg" >&2; exit 1
@@ -50,7 +53,7 @@ gh release view "$TAG" >/dev/null 2>&1 && { echo "error: release $TAG already ex
 
 # --- build -------------------------------------------------------------------
 ./Scripts/make_dmg.sh release
-[ -f "$DMG" ] && [ -f "$SHA" ] || { echo "error: build did not produce $DMG" >&2; exit 1; }
+[ -f "$DMG" ] && [ -f "$SHA" ] && [ -f "$ZIP" ] || { echo "error: build did not produce $DMG / $ZIP" >&2; exit 1; }
 
 # --- release notes -----------------------------------------------------------
 if [ -z "$NOTES" ]; then
@@ -69,7 +72,7 @@ git push origin "$TAG"
 
 # --- publish -----------------------------------------------------------------
 # shellcheck disable=SC2086  # GH_FLAGS is intentionally word-split (bare flags only)
-if ! gh release create "$TAG" "$DMG" "$SHA" --title "$TAG" --notes "$NOTES" $GH_FLAGS; then
+if ! gh release create "$TAG" "$DMG" "$SHA" "$ZIP" --title "$TAG" --notes "$NOTES" $GH_FLAGS; then
     echo "error: gh release create failed. Tag $TAG was already pushed; to retry:" >&2
     echo "  git tag -d $TAG && git push origin :refs/tags/$TAG" >&2
     exit 1
