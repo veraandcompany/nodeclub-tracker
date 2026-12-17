@@ -9,13 +9,15 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+use chrono::Datelike;
 use gpui::prelude::*;
 use gpui::{Div, Pixels, SharedString, div, px};
 use nodeclub_core::usage::PiUsage;
 use nodeclub_core::wrapped::{self, HighlightKind, WrappedStory};
 
-use crate::{dashboard, wrapped_theme};
+use crate::{card_png, dashboard, wrapped_theme};
 
 // MARK: - Open / close lifecycle
 
@@ -66,6 +68,11 @@ pub fn open(cx: &mut gpui::App) {
             story: story.clone(),
             page: 0,
             copied: false,
+            card_saved: false,
+            auto: true,
+            epoch: 0,
+            scheduled_page: None,
+            auto_task: None,
         });
         WRAPPED_VIEW.with(|cell| *cell.borrow_mut() = Some(view.clone()));
         view
@@ -81,6 +88,12 @@ pub fn open(cx: &mut gpui::App) {
         let _ = cx;
     })
     .detach();
+}
+
+/// True while the Wrapped deck window exists (used to keep the launch
+/// prompt from stealing focus from an already-open deck).
+pub fn is_open() -> bool {
+    WRAPPED_WINDOW.with(|cell| cell.borrow().is_some())
 }
 
 /// Leave `.regular` activation and drop the singletons. Called from the
@@ -105,7 +118,7 @@ fn centered_origin(cx: &gpui::App, size: gpui::Size<Pixels>) -> gpui::Point<Pixe
 }
 
 /// The story from the live dashboard state, pinned at the current year.
-fn compute_story(cx: &mut gpui::App) -> WrappedStory {
+pub fn compute_story(cx: &mut gpui::App) -> WrappedStory {
     let offset = *chrono::Local::now().offset();
     let handle = cx.global::<dashboard::DashboardHandle>().0.clone();
     cx.update_entity(&handle, |dashboard, _| {
@@ -125,17 +138,42 @@ fn compute_story(cx: &mut gpui::App) -> WrappedStory {
 // MARK: - View state
 
 /// Page indices: 0 = setup, 1..=highlights.len() = highlight cards,
-/// then reveal, then share.
+/// then reveal, then share. Auto-advance (Instagram-style) moves through
+/// setup → highlights → reveal on timers; the share page is interactive
+/// and stops the autoplay. `epoch` invalidates stale timers after manual
+/// navigation; `scheduled_page` dedupes the per-page timer spawn.
 struct WrappedView {
     story: WrappedStory,
     page: usize,
     /// "Copied!" feedback on the share card's button.
     copied: bool,
+    /// "Saved ✓" feedback on the share card's download button.
+    card_saved: bool,
+    /// Autoplay on; manual Back pauses it (the user is browsing at their
+    /// own pace).
+    auto: bool,
+    epoch: u64,
+    scheduled_page: Option<usize>,
+    /// The in-flight autoplay timer; dropped (cancelled) on view drop.
+    auto_task: Option<gpui::Task<()>>,
 }
 
 impl WrappedView {
     fn total_pages(&self) -> usize {
         1 + self.story.highlights.len() + 2
+    }
+
+    /// Millis each page holds before auto-advancing (Instagram Stories
+    /// pacing; the reveal lingers — it's the money shot).
+    fn page_millis(&self) -> u64 {
+        if !self.auto || self.page >= self.total_pages() - 1 {
+            return 0; // share page (or paused): interactive, no timer
+        }
+        match self.page {
+            0 => 2_200,                                     // setup
+            p if p <= self.story.highlights.len() => 2_800, // highlight cards
+            _ => 4_500,                                     // reveal
+        }
     }
 
     /// True when there is no usage data at all: the deck is the start
@@ -145,12 +183,17 @@ impl WrappedView {
     }
 
     fn back(&mut self, cx: &mut gpui::Context<Self>) {
+        self.auto = false; // browsing manually pauses autoplay
+        self.epoch += 1;
+        self.scheduled_page = None;
         self.page = self.page.saturating_sub(1);
         self.copied = false;
         cx.notify();
     }
 
     fn next(&mut self, cx: &mut gpui::Context<Self>) {
+        self.epoch += 1;
+        self.scheduled_page = None;
         if self.page + 1 < self.total_pages() {
             self.page += 1;
         }
@@ -162,6 +205,58 @@ impl WrappedView {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.story.summary.clone()));
         self.copied = true;
         cx.notify();
+    }
+
+    /// Rasterize the SVG share card and save it to ~/Downloads (opened in
+    /// the default viewer for immediate feedback). Degrades silently —
+    /// the text summary stays available.
+    fn download_card(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.card_saved {
+            return;
+        }
+        let svg = nodeclub_core::wrapped::share_card_svg(&self.story);
+        let Some(png) = card_png::render_png(&svg) else {
+            return;
+        };
+        let year = self
+            .story
+            .scope_label
+            .parse::<i32>()
+            .unwrap_or_else(|_| chrono::Utc::now().year());
+        if card_png::save_and_open(&png, year).is_some() {
+            self.card_saved = true;
+            cx.notify();
+        }
+    }
+
+    /// Arm the autoplay timer for the current page (called from render).
+    fn schedule_auto(&mut self, cx: &mut gpui::Context<Self>) {
+        if self.is_empty_story() || !self.auto || self.scheduled_page == Some(self.page) {
+            return;
+        }
+        self.scheduled_page = Some(self.page);
+        let millis = self.page_millis();
+        if millis == 0 {
+            return; // share page: nothing to advance to
+        }
+        let epoch = self.epoch;
+        // `Context::spawn` hands the closure a WeakEntity of this view +
+        // the AsyncApp; the weak update no-ops if the window closed.
+        self.auto_task = Some(cx.spawn(async move |view, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(millis))
+                .await;
+            // Weak update: no-ops (Err) if the window closed meanwhile.
+            let _ = view.update(cx, |view, cx| {
+                // Ignore stale timers (manual navigation since spawn).
+                if view.epoch != epoch || !view.auto {
+                    return;
+                }
+                view.page = (view.page + 1).min(view.total_pages() - 1);
+                view.scheduled_page = None; // render re-arms for the new page
+                cx.notify();
+            });
+        }));
     }
 }
 
@@ -186,20 +281,27 @@ fn copy_summary(cx: &mut gpui::App) {
     with_view(cx, |view, cx| view.copy_summary(cx));
 }
 
+fn download_card(cx: &mut gpui::App) {
+    with_view(cx, |view, cx| view.download_card(cx));
+}
+
 // MARK: - Rendering
 
 impl gpui::Render for WrappedView {
     fn render(
         &mut self,
         _window: &mut gpui::Window,
-        _cx: &mut gpui::Context<Self>,
+        cx: &mut gpui::Context<Self>,
     ) -> impl gpui::IntoElement {
         // Closing via the window chrome: drop the singletons and leave
         // `.regular` activation (settings-window pattern).
-        _window.on_window_should_close(_cx, |_, cx| {
+        _window.on_window_should_close(cx, |_, cx| {
             close_cleanup(cx);
             true
         });
+
+        // Instagram-style autoplay: arm the timer for this page.
+        self.schedule_auto(cx);
 
         let mut root = div()
             .size_full()
@@ -216,7 +318,7 @@ impl gpui::Render for WrappedView {
                     highlight_page(&self.story, &self.story.highlights[p - 1])
                 }
                 p if p == self.story.highlights.len() + 1 => reveal_page(&self.story),
-                _ => share_page(&self.story, self.copied),
+                _ => share_page(&self.story, self.copied, self.card_saved),
             }
         };
 
@@ -401,7 +503,7 @@ fn reveal_page(story: &WrappedStory) -> Div {
 
 // MARK: - Share card (beat 4)
 
-fn share_page(story: &WrappedStory, copied: bool) -> Div {
+fn share_page(story: &WrappedStory, copied: bool, card_saved: bool) -> Div {
     // The summary renders line-by-line: gpui text does not interpret
     // embedded newlines, so the card lays out each line itself.
     let mut card = div()
@@ -438,6 +540,58 @@ fn share_page(story: &WrappedStory, copied: bool) -> Div {
     }
 
     let copy_label = if copied { "Copied ✓" } else { "Copy summary" };
+    let copy_button = div()
+        .id("wrapped-copy")
+        .cursor_pointer()
+        .px(px(18.0))
+        .py(px(8.0))
+        .rounded_full()
+        .bg(if copied {
+            wrapped_theme::GREEN
+        } else {
+            wrapped_theme::ACCENT
+        })
+        .text_size(px(13.0))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(wrapped_theme::TEXT_PRIMARY)
+        .child(copy_label)
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            copy_summary(cx);
+        });
+
+    // The shareable artifact: a PNG poster in ~/Downloads (opened in the
+    // default viewer on save).
+    let download_label = if card_saved {
+        "Saved ✓"
+    } else {
+        "Download card"
+    };
+    let download_button = div()
+        .id("wrapped-download")
+        .cursor_pointer()
+        .px(px(18.0))
+        .py(px(8.0))
+        .rounded_full()
+        .border(px(1.0))
+        .border_color(if card_saved {
+            wrapped_theme::GREEN
+        } else {
+            wrapped_theme::ACCENT
+        })
+        .text_size(px(13.0))
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .text_color(if card_saved {
+            wrapped_theme::GREEN
+        } else {
+            wrapped_theme::ACCENT
+        })
+        .child(download_label)
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            download_card(cx);
+        });
+
     div()
         .flex()
         .flex_col()
@@ -453,24 +607,10 @@ fn share_page(story: &WrappedStory, copied: bool) -> Div {
         .child(card)
         .child(
             div()
-                .id("wrapped-copy")
-                .cursor_pointer()
-                .px(px(18.0))
-                .py(px(8.0))
-                .rounded_full()
-                .bg(if copied {
-                    wrapped_theme::GREEN
-                } else {
-                    wrapped_theme::ACCENT
-                })
-                .text_size(px(13.0))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(wrapped_theme::TEXT_PRIMARY)
-                .child(copy_label)
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    copy_summary(cx);
-                }),
+                .flex()
+                .gap(px(10.0))
+                .child(copy_button)
+                .child(download_button),
         )
 }
 

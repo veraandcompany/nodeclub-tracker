@@ -9,6 +9,7 @@ gpui.workspace = true
 gpui-platform.workspace = true
 gpui-tray.workspace = true
 nodeclub-core = { path = "../nodeclub-core" }
+resvg.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true

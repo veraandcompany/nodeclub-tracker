@@ -539,11 +539,15 @@ impl gpui::Render for PopoverView {
                     div()
                         .id("footer-wrapped")
                         .cursor_pointer()
+                        .px(px(9.0))
+                        .py(px(3.0))
+                        .rounded_full()
+                        .bg(crate::wrapped_theme::ACCENT)
                         .text_size(theme::CAPTION)
                         .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(crate::wrapped_theme::ACCENT)
+                        .text_color(crate::wrapped_theme::TEXT_PRIMARY)
                         .tooltip(|_, cx| cx.new(|_| TooltipLabel("Your NodeClub Wrapped")).into())
-                        .child("Wrapped")
+                        .child("✦ Wrapped")
                         .on_click(|_, _, cx| {
                             cx.dispatch_action(&crate::actions::OpenWrapped);
                         }),

@@ -10,6 +10,7 @@
 
 mod actions;
 mod build_info;
+mod card_png;
 mod dashboard;
 mod dashboard_view;
 mod icon;
@@ -19,6 +20,7 @@ mod settings;
 mod settings_window;
 mod theme;
 mod tray;
+mod wrapped_prompt;
 mod wrapped_theme;
 mod wrapped_window;
 
@@ -26,7 +28,9 @@ use gpui::{App, AppContext, Global};
 use gpui_platform::application;
 use nodeclub_core::logger;
 
-use crate::actions::{OpenSettings, OpenWrapped, Quit, SetUsagePeriod, TogglePopover};
+use crate::actions::{
+    OpenSettings, OpenWrapped, PromptWrapped, Quit, SetUsagePeriod, TogglePopover,
+};
 use crate::settings::AppSettings;
 
 fn main() {
@@ -69,6 +73,12 @@ fn main() {
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
             cx.on_action(|_: &OpenWrapped, cx| wrapped_window::open(cx));
+            cx.on_action(|_: &PromptWrapped, cx| {
+                // Only prompt when the deck isn't already open.
+                if !wrapped_window::is_open() {
+                    wrapped_prompt::open(cx);
+                }
+            });
             cx.on_action(|action: &SetUsagePeriod, cx| set_usage_period(action, cx));
 
             // 4. Tray (menu-less; primary click toggles the popover).
@@ -98,6 +108,56 @@ fn main() {
                 })
                 .detach();
             }
+
+            // Test hook (off by default): render the share-card pipeline
+            // (SVG → resvg → PNG) to a temp file for verification.
+            if std::env::var_os("NODECLUB_SMOKE_CARD").is_some() {
+                let smoke_log = log_path.clone();
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(3))
+                        .await;
+                    cx.update(|app| {
+                        let story = wrapped_window::compute_story(app);
+                        let svg = nodeclub_core::wrapped::share_card_svg(&story);
+                        let path = std::env::temp_dir().join("nodeclub_wrapped_smoke.png");
+                        match card_png::render_png(&svg) {
+                            Some(png) => match std::fs::write(&path, &png) {
+                                Ok(()) => logger::append_line(
+                                    logger::Level::Info,
+                                    &format!("smoke: card rendered to {}", path.display()),
+                                    &smoke_log,
+                                    chrono::Utc::now(),
+                                    chrono::Local::now().offset().to_owned(),
+                                ),
+                                Err(e) => eprintln!("smoke: card write failed: {e}"),
+                            },
+                            None => eprintln!("smoke: card render failed"),
+                        }
+                    });
+                })
+                .detach();
+            }
+
+            // Wrapped prompt: once per launch, shortly after the first
+            // scan produces a story with content (poll — the scan is
+            // async and may take a moment on cold start).
+            cx.spawn(async move |cx| {
+                for _ in 0..64 {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(700))
+                        .await;
+                    let has_story = cx.update(|app| {
+                        let story = wrapped_window::compute_story(app);
+                        !story.highlights.is_empty()
+                    });
+                    if has_story {
+                        cx.update(|app| app.dispatch_action(&actions::PromptWrapped));
+                        return;
+                    }
+                }
+            })
+            .detach();
 
             // Test hook (off by default): auto-open the popover shortly after
             // launch so headless-ish smoke runs can verify the UI renders.

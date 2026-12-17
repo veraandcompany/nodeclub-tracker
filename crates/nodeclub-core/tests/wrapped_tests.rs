@@ -294,7 +294,88 @@ fn test_model_tie_breaks_on_name_ascending() {
     assert_eq!(story.stats.top_model.unwrap().0, "alpha-model");
 }
 
+// MARK: - Share card SVG
+
+#[test]
+fn test_share_card_contains_hero_and_persona() {
+    let snap = snapshot(
+        &[
+            ("2026-06-01", usage(2_500_000, 120)),
+            ("2026-06-02", usage(1_000, 30)),
+        ],
+        &[("2026-06-01 09", usage(1_000, 10))],
+        &[("qwen4-35b-a3b", "2026-06-01", usage(3_500_000, 150))],
+        &[],
+        vec![],
+        9,
+    );
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
+    let svg = nodeclub_core::wrapped::share_card_svg(&story);
+    assert!(svg.starts_with("<svg xmlns="));
+    assert!(svg.ends_with("</svg>"));
+    // Hero number: 2.5M tokens via the shared formatter.
+    assert!(svg.contains("2.5M"), "hero tokens missing: {svg}");
+    // Persona reveal + footer branding.
+    assert!(svg.contains(story.persona.name()));
+    assert!(svg.contains("nodeclub.ai"));
+    // Top model line.
+    assert!(svg.contains("top model · qwen4-35b-a3b"));
+}
+
+#[test]
+fn test_share_card_escapes_names() {
+    let snap = snapshot(
+        &[("2026-06-01", usage(10_000, 100))],
+        &[],
+        &[("m&d", "2026-06-01", usage(10_000, 100))],
+        &[("/home/u/a&b", "2026-06-01", usage(10_000, 100))],
+        vec![PiProjectUsage {
+            name: "a&b".to_string(),
+            path: "/home/u/a&b".to_string(),
+            usage: usage(10_000, 100),
+            session_count: 1,
+            last_activity: Some(utc(UTC_ZERO)),
+        }],
+        1,
+    );
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
+    let svg = nodeclub_core::wrapped::share_card_svg(&story);
+    assert!(svg.contains("a&amp;b"));
+    assert!(svg.contains("m&amp;d"));
+    // The unescaped forms must not appear.
+    assert!(!svg.contains("· a&b"));
+    assert!(!svg.contains("· m&d"));
+}
+
 // MARK: - Persona cascade
+
+#[test]
+fn test_share_card_empty_story_still_renders() {
+    let snap = snapshot(&[], &[], &[], &[], vec![], 0);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
+    let svg = nodeclub_core::wrapped::share_card_svg(&story);
+    assert!(svg.starts_with("<svg xmlns="));
+    assert!(svg.contains("NODECLUB"));
+    assert!(svg.contains("nodeclub.ai"));
+}
 
 fn night_owl_snapshot() -> UsageSnapshot {
     // 120 turns, 50% of hour-tracked tokens between 0–5.

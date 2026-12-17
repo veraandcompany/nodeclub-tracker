@@ -565,6 +565,239 @@ fn summary_for(
     lines.join("\n")
 }
 
+// MARK: - Share card (SVG)
+
+/// The shareable artifact: a 1080×1350 (4:5, feed-friendly) poster of the
+/// whole story — wordmark, title, hero token count, a 2×2 stat grid, the
+/// persona reveal, and the nodeclub.ai footer. Pure string construction;
+/// the tracker crate rasterizes it to PNG (resvg + system fonts).
+///
+/// Colors follow the Wrapped style guide (nodeclub.ai palette).
+pub fn share_card_svg(story: &WrappedStory) -> String {
+    const W: i32 = 1080;
+    const H: i32 = 1350;
+    const ACCENT: &str = "#2a5bd7";
+    const SURFACE: &str = "#0a0a0b";
+    const TEXT_2ND: &str = "#a1a1aa";
+    const MONO: &str = "Menlo, Monaco, monospace";
+    const SANS: &str = "Helvetica, Arial, sans-serif";
+
+    let stats = &story.stats;
+    let mut svg = String::with_capacity(4096);
+    svg.push_str(&format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">
+<defs>
+<radialGradient id="glow" cx="50%" cy="36%" r="55%">
+<stop offset="0%" stop-color="{ACCENT}" stop-opacity="0.14"/>
+<stop offset="100%" stop-color="{ACCENT}" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect width="{W}" height="{H}" fill="{SURFACE}"/>
+<rect width="{W}" height="{H}" fill="url(#glow)"/>
+"#
+    ));
+
+    // Wordmark.
+    text(
+        &mut svg, 540.0, 100.0, 32.0, "bold", SANS, ACCENT, "middle", "NODECLUB",
+    );
+
+    // Title + active window (beat 1: setup).
+    text(
+        &mut svg,
+        540.0,
+        272.0,
+        62.0,
+        "bold",
+        SANS,
+        "#ffffff",
+        "middle",
+        &esc(&story.title),
+    );
+    if let Some(window) = &story.active_window {
+        text(
+            &mut svg,
+            540.0,
+            330.0,
+            26.0,
+            "normal",
+            SANS,
+            TEXT_2ND,
+            "middle",
+            &esc(window),
+        );
+    }
+
+    // Hero number: total tokens.
+    text(
+        &mut svg,
+        540.0,
+        545.0,
+        118.0,
+        "bold",
+        MONO,
+        "#ffffff",
+        "middle",
+        &format::tokens(stats.tokens),
+    );
+    text(
+        &mut svg,
+        540.0,
+        605.0,
+        26.0,
+        "normal",
+        SANS,
+        TEXT_2ND,
+        "middle",
+        "TOKENS GENERATED",
+    );
+
+    // Top model / project caption lines.
+    if let Some((name, _, _)) = &stats.top_model {
+        text(
+            &mut svg,
+            540.0,
+            682.0,
+            26.0,
+            "normal",
+            MONO,
+            TEXT_2ND,
+            "middle",
+            &format!("top model · {}", esc(name)),
+        );
+    }
+    if let Some((name, _, _)) = &stats.top_project {
+        text(
+            &mut svg,
+            540.0,
+            720.0,
+            26.0,
+            "normal",
+            MONO,
+            TEXT_2ND,
+            "middle",
+            &format!("top project · {}", esc(name)),
+        );
+    }
+
+    // 2×2 stat grid (beat 2 highlights, condensed).
+    let mut cells: Vec<(String, String)> = vec![
+        (count(stats.turns), "conversations".to_string()),
+        (count(stats.active_days as i64), "active days".to_string()),
+    ];
+    if stats.longest_streak >= 2 {
+        cells.push((stats.longest_streak.to_string(), "day streak".to_string()));
+    }
+    if let Some(hour) = stats.peak_hour {
+        cells.push((format!("{hour:02}:00"), "peak hour".to_string()));
+    }
+    let xs = [310.0f32, 770.0];
+    let ys = [858.0f32, 993.0];
+    for (i, (value, label)) in cells.iter().enumerate().take(4) {
+        let x = xs[i % 2];
+        let y = ys[i / 2];
+        text(
+            &mut svg,
+            x,
+            y,
+            52.0,
+            "bold",
+            MONO,
+            "#ffffff",
+            "middle",
+            &esc(value),
+        );
+        text(
+            &mut svg,
+            x,
+            y + 40.0,
+            24.0,
+            "normal",
+            SANS,
+            TEXT_2ND,
+            "middle",
+            &esc(label),
+        );
+    }
+
+    // Persona reveal (beat 3).
+    text(
+        &mut svg,
+        540.0,
+        1163.0,
+        56.0,
+        "bold",
+        SANS,
+        ACCENT,
+        "middle",
+        story.persona.name(),
+    );
+    text(
+        &mut svg,
+        540.0,
+        1208.0,
+        26.0,
+        "normal",
+        SANS,
+        TEXT_2ND,
+        "middle",
+        story.persona.tagline(),
+    );
+
+    // Footer branding (beat 4: subtle, per the style guide).
+    text(
+        &mut svg,
+        540.0,
+        1300.0,
+        24.0,
+        "normal",
+        SANS,
+        ACCENT,
+        "middle",
+        "nodeclub.ai",
+    );
+
+    svg.push_str("</svg>");
+    svg
+}
+
+/// One anchored SVG `<text>` element (all Wrapped card text is centered).
+//
+// Low-level SVG primitive for `share_card_svg`; the positional arguments
+// mirror the SVG attributes one-to-one, so the call sites read like markup.
+#[allow(clippy::too_many_arguments)]
+fn text(
+    svg: &mut String,
+    x: f32,
+    y: f32,
+    size: f32,
+    weight: &str,
+    family: &str,
+    fill: &str,
+    anchor: &str,
+    content: &str,
+) {
+    svg.push_str(&format!(
+        r#"<text x="{x}" y="{y}" font-family="{family}" font-size="{size}" font-weight="{weight}" fill="{fill}" text-anchor="{anchor}">{content}</text>
+"#
+    ));
+}
+
+/// XML-escape user-derived strings (project/model names, titles).
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 // MARK: - Small formatting helpers
 
 /// Thousands-separated integer ("12,345").
