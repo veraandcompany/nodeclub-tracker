@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "nodeclub-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "filetime",
@@ -2961,7 +2961,7 @@ dependencies = [
 
 [[package]]
 name = "nodeclub-tracker"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "chrono",
