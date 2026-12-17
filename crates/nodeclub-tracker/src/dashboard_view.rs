@@ -3,12 +3,12 @@
 //! `div`s with the theme tokens. One function per block mirrors the
 //! SwiftUI `MARK`s.
 
-use gpui::{Div, Hsla, Pixels, div, px};
 use gpui::prelude::*;
+use gpui::{Div, Hsla, Pixels, div, px};
 use nodeclub_core::format;
 use nodeclub_core::history;
-use nodeclub_core::usage::PiUsage;
 use nodeclub_core::pi_watcher::Status;
+use nodeclub_core::usage::PiUsage;
 use nodeclub_core::usage::{PiProjectUsage, UsageSnapshot};
 
 use crate::dashboard::{DashboardData, Paths};
@@ -29,11 +29,24 @@ pub fn dashboard_view(
 
     let mut blocks: Vec<Div> = vec![agents_block(theme, dashboard, now)];
     if dashboard.last_refresh.is_some() {
-        blocks.push(usage_block(theme, dashboard, usage_period, &combined, now, paths));
+        blocks.push(usage_block(
+            theme,
+            dashboard,
+            usage_period,
+            &combined,
+            now,
+            paths,
+        ));
         if combined.today.total_tokens > 0 {
             blocks.push(models_block(theme, &combined, usage_period, now));
         }
-        blocks.push(history_block(theme, dashboard, usage_period, &combined, now));
+        blocks.push(history_block(
+            theme,
+            dashboard,
+            usage_period,
+            &combined,
+            now,
+        ));
         blocks.push(projects_block(theme, &combined, usage_period, now));
     } else {
         blocks.push(
@@ -44,7 +57,13 @@ pub fn dashboard_view(
         );
     }
 
-    let mut root = div().w_full().flex().flex_col().gap(px(12.0)).px(px(14.0)).py(px(12.0));
+    let mut root = div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.0))
+        .px(px(14.0))
+        .py(px(12.0));
     for block in blocks {
         root = root.child(block);
     }
@@ -53,7 +72,11 @@ pub fn dashboard_view(
 
 // MARK: - Agents (U5)
 
-fn agents_block(theme: &Theme, dashboard: &DashboardData, now: chrono::DateTime<chrono::Utc>) -> Div {
+fn agents_block(
+    theme: &Theme,
+    dashboard: &DashboardData,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Div {
     let agents = &dashboard.agents;
     let working_count = dashboard.working_count();
 
@@ -112,19 +135,22 @@ fn agents_block(theme: &Theme, dashboard: &DashboardData, now: chrono::DateTime<
     block
 }
 
-fn agent_row(theme: &Theme, agent: &nodeclub_core::scan::ScanAgent, now: chrono::DateTime<chrono::Utc>) -> Div {
+fn agent_row(
+    theme: &Theme,
+    agent: &nodeclub_core::scan::ScanAgent,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Div {
     let working = agent.status == Status::Working;
     div()
         .flex()
         .items_center()
         .gap(px(8.0))
         .py(px(1.0))
-        .child(
-            div()
-                .size(px(7.0))
-                .rounded_full()
-                .bg(if working { theme.green } else { theme.secondary_50 }),
-        )
+        .child(div().size(px(7.0)).rounded_full().bg(if working {
+            theme.green
+        } else {
+            theme.secondary_50
+        }))
         .child(
             div()
                 .flex_1()
@@ -136,7 +162,11 @@ fn agent_row(theme: &Theme, agent: &nodeclub_core::scan::ScanAgent, now: chrono:
         .child(
             div()
                 .text_size(theme::CAPTION)
-                .text_color(if working { theme.green } else { theme.label_secondary })
+                .text_color(if working {
+                    theme.green
+                } else {
+                    theme.label_secondary
+                })
                 .child(if working { "working" } else { "idle" }),
         )
         .child(
@@ -161,12 +191,7 @@ fn terminal_glyph(color: Hsla) -> Div {
         .rounded(px(3.0))
         .border(px(1.2))
         .border_color(color)
-        .child(
-            div()
-                .text_size(px(9.0))
-                .text_color(color)
-                .child("›_"),
-        )
+        .child(div().text_size(px(9.0)).text_color(color).child("›_"))
 }
 
 // MARK: - Usage (U6)
@@ -183,12 +208,19 @@ fn usage_block(
     let period = usage_period.core();
     // Hero number from history days for the period; per-source split from
     // each live source's byDay.
-    let usage = history::period(period, &dashboard.history.days, now, chrono::Local::now().offset().to_owned());
+    let usage = history::period(
+        period,
+        &dashboard.history.days,
+        now,
+        chrono::Local::now().offset().to_owned(),
+    );
     let source_tokens = |snapshot: &UsageSnapshot| {
-        let days: std::collections::BTreeMap<String, PiUsage> =
-            snapshot.by_day.iter().map(|(k, v)| (k.clone(), *v)).collect();
-        history::period(period, &days, now, chrono::Local::now().offset().to_owned())
-            .total_tokens
+        let days: std::collections::BTreeMap<String, PiUsage> = snapshot
+            .by_day
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        history::period(period, &days, now, chrono::Local::now().offset().to_owned()).total_tokens
     };
 
     // Provider filter caption (U6).
@@ -197,7 +229,14 @@ fn usage_block(
     } else {
         let mut providers: Vec<&String> = paths.providers.iter().collect();
         providers.sort();
-        format!("Providers: {}", providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "))
+        format!(
+            "Providers: {}",
+            providers
+                .iter()
+                .map(|p| p.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     };
 
     let mut block = div().flex().flex_col().gap(px(4.0));
@@ -274,7 +313,10 @@ fn usage_block(
         format!("out {}", format::tokens(usage.output)),
     ];
     if usage.cache_read + usage.cache_write > 0 {
-        parts.push(format!("cache {}", format::tokens(usage.cache_read + usage.cache_write)));
+        parts.push(format!(
+            "cache {}",
+            format::tokens(usage.cache_read + usage.cache_write)
+        ));
     }
     parts.push(format!("{} turns", usage.turn_count));
     block = block.child(
@@ -338,23 +380,26 @@ fn models_block(
     // instead — the snapshot carries a per-model-by-day rollup, and
     // Month/Year are calendar scopes like `history::period`. Percentages
     // are of the selected period's tokens.
-    let models_usage =
-        combined.by_model_for_period(usage_period.core(), now, chrono::Local::now().offset().to_owned());
-    let total = models_usage.values().map(|usage| usage.total_tokens).sum::<i64>().max(1);
+    let models_usage = combined.by_model_for_period(
+        usage_period.core(),
+        now,
+        chrono::Local::now().offset().to_owned(),
+    );
+    let total = models_usage
+        .values()
+        .map(|usage| usage.total_tokens)
+        .sum::<i64>()
+        .max(1);
     let mut models: Vec<(&String, &PiUsage)> = models_usage.iter().collect();
     models.sort_by_key(|a| std::cmp::Reverse(a.1.total_tokens));
 
-    let mut block = div()
-        .flex()
-        .flex_col()
-        .gap(px(6.0))
-        .child(
-            div()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_size(theme::HEADLINE)
-                .text_color(theme.label_primary)
-                .child("Models"),
-        );
+    let mut block = div().flex().flex_col().gap(px(6.0)).child(
+        div()
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_size(theme::HEADLINE)
+            .text_color(theme.label_primary)
+            .child("Models"),
+    );
     for (name, usage) in models {
         let percent = (usage.total_tokens as f64 / total as f64 * 100.0).round() as i64;
         block = block.child(
@@ -464,7 +509,11 @@ fn history_block(
                 .flex_1()
                 .h(px(height))
                 .rounded(theme::CHART_CORNER_RADIUS)
-                .bg(if ix == last { theme.green } else { theme.secondary_40 })
+                .bg(if ix == last {
+                    theme.green
+                } else {
+                    theme.secondary_40
+                })
                 .tooltip(move |_, cx| cx.new(|_| ChartTooltip(lines.clone())).into()),
         );
     }
@@ -482,11 +531,7 @@ fn history_block(
                     .text_color(theme.label_secondary)
                     .child(points.first().map(|p| p.label.clone()).unwrap_or_default()),
             )
-            .child(
-                div()
-                    .text_color(theme.label_tertiary)
-                    .child(center_label),
-            )
+            .child(div().text_color(theme.label_tertiary).child(center_label))
             .child(
                 div()
                     .text_color(theme.label_secondary)
@@ -517,10 +562,18 @@ impl gpui::Render for ChartTooltip {
     ) -> impl gpui::IntoElement {
         use gpui::WindowAppearance;
         let background = match window.appearance() {
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => {
-                gpui::Hsla { h: 0.0, s: 0.0, l: 0.28, a: 1.0 }
-            }
-            _ => gpui::Hsla { h: 0.0, s: 0.0, l: 0.16, a: 1.0 },
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => gpui::Hsla {
+                h: 0.0,
+                s: 0.0,
+                l: 0.28,
+                a: 1.0,
+            },
+            _ => gpui::Hsla {
+                h: 0.0,
+                s: 0.0,
+                l: 0.16,
+                a: 1.0,
+            },
         };
         let mut root = div()
             .flex()
@@ -546,8 +599,15 @@ impl gpui::Render for ChartTooltip {
 
 /// Build tooltip lines for a bucket: "<name>", tokens, in/out, cost.
 fn bucket_tooltip(name: &str, usage: &nodeclub_core::usage::PiUsage) -> Vec<String> {
-    let mut lines = vec![name.to_string(), format!("{} tokens", format::tokens(usage.total_tokens))];
-    let mut detail = format!("in {} · out {}", format::tokens(usage.input), format::tokens(usage.output));
+    let mut lines = vec![
+        name.to_string(),
+        format!("{} tokens", format::tokens(usage.total_tokens)),
+    ];
+    let mut detail = format!(
+        "in {} · out {}",
+        format::tokens(usage.input),
+        format::tokens(usage.output)
+    );
     if usage.cache_read + usage.cache_write > 0 {
         detail.push_str(&format!(
             " · cache {}",
@@ -577,7 +637,12 @@ fn chart_points(
         // (the persisted history backfill is daily-only, so hours before
         // this process's data exists read zero).
         UsagePeriod::Today => {
-            let prefix = format!("{:04}-{:02}-{:02}", local.year(), local.month(), local.day());
+            let prefix = format!(
+                "{:04}-{:02}-{:02}",
+                local.year(),
+                local.month(),
+                local.day()
+            );
             let mut points = Vec::with_capacity(24);
             for hour in 0..24 {
                 let key = format!("{prefix} {hour:02}");
@@ -659,17 +724,13 @@ fn projects_block(
     let offset = chrono::Local::now().offset().to_owned();
     let period_usage = combined.by_project_for_period(usage_period.core(), now, offset);
 
-    let mut block = div()
-        .flex()
-        .flex_col()
-        .gap(px(6.0))
-        .child(
-            div()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_size(theme::HEADLINE)
-                .text_color(theme.label_primary)
-                .child("Projects"),
-        );
+    let mut block = div().flex().flex_col().gap(px(6.0)).child(
+        div()
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_size(theme::HEADLINE)
+            .text_color(theme.label_primary)
+            .child("Projects"),
+    );
     if period_usage.is_empty() {
         block = block.child(
             div()
@@ -710,40 +771,35 @@ fn projects_block(
 }
 
 fn project_row(theme: &Theme, project: &PiProjectUsage, now: chrono::DateTime<chrono::Utc>) -> Div {
-    let mut row = div()
-        .flex()
-        .flex_col()
-        .gap(px(1.0))
-        .py(px(1.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .text_size(theme::CALLOUT)
-                        .text_color(theme.label_primary)
-                        .child(project.name.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(theme::CAPTION)
-                        .text_color(theme.label_secondary)
-                        .child(format::tokens(project.usage.total_tokens)),
-                ),
-        );
-        let cost_text = format::cost(project.usage.cost);
-        if !cost_text.is_empty() {
-            row = row.child(
+    let mut row = div().flex().flex_col().gap(px(1.0)).py(px(1.0)).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .text_size(theme::CALLOUT)
+                    .text_color(theme.label_primary)
+                    .child(project.name.clone()),
+            )
+            .child(
                 div()
                     .text_size(theme::CAPTION)
                     .text_color(theme.label_secondary)
-                    .child(cost_text),
-            );
-        }
+                    .child(format::tokens(project.usage.total_tokens)),
+            ),
+    );
+    let cost_text = format::cost(project.usage.cost);
+    if !cost_text.is_empty() {
+        row = row.child(
+            div()
+                .text_size(theme::CAPTION)
+                .text_color(theme.label_secondary)
+                .child(cost_text),
+        );
+    }
     if let Some(last_activity) = project.last_activity {
         row = row.child(
             div()

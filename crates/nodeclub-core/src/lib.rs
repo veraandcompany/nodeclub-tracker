@@ -5,8 +5,8 @@
 
 pub mod endpoint;
 pub mod format;
-pub mod history;
 pub mod hermes;
+pub mod history;
 pub mod logger;
 pub mod opencode;
 pub mod pi_reader;
@@ -15,5 +15,5 @@ pub mod scan;
 pub mod usage;
 pub mod wrapped;
 
-pub mod util;
 pub(crate) mod sqlite_util;
+pub mod util;

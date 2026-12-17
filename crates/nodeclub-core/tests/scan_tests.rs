@@ -77,7 +77,10 @@ impl Fixture {
     }
 
     fn mtime(&self) -> SystemTime {
-        fs::metadata(&self.history_file).unwrap().modified().unwrap()
+        fs::metadata(&self.history_file)
+            .unwrap()
+            .modified()
+            .unwrap()
     }
 }
 
@@ -195,6 +198,8 @@ fn agents_log_line_pins_format() {
             last_activity: Utc::now(),
         },
     ];
-    assert_eq!(agents_log_line(&agents), "refresh: 3 agents, 2 working, 1 idle");
+    assert_eq!(
+        agents_log_line(&agents),
+        "refresh: 3 agents, 2 working, 1 idle"
+    );
 }
-

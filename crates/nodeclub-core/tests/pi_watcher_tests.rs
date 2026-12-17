@@ -19,13 +19,7 @@ fn now() -> SystemTime {
 fn offset(secs: i64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs((NOW as i64 + secs) as u64)
 }
-fn write_session(
-    dir: &Path,
-    project: &str,
-    file: &str,
-    mtime: SystemTime,
-    content: Option<&str>,
-) {
+fn write_session(dir: &Path, project: &str, file: &str, mtime: SystemTime, content: Option<&str>) {
     let project_dir = dir.join(format!("--Users-me-{project}--"));
     fs::create_dir_all(&project_dir).unwrap();
     let header = format!(
@@ -70,8 +64,7 @@ fn multiple_sessions_in_same_project_are_separate_agents() {
 
 #[test]
 fn missing_directory_is_empty() {
-    let agents =
-        pi_watcher::find_agents_default_windows(Path::new("/nonexistent/sessions"), now());
+    let agents = pi_watcher::find_agents_default_windows(Path::new("/nonexistent/sessions"), now());
     assert!(agents.is_empty());
 }
 

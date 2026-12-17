@@ -83,11 +83,7 @@ pub fn parse_session_lines(lines: &[&str]) -> ParsedSession {
         };
         // P4: a turn needs a parseable ISO 8601 timestamp (with or without
         // fractional seconds, with a zone).
-        let Some(timestamp) = entry
-            .timestamp
-            .as_deref()
-            .and_then(parse_iso8601)
-        else {
+        let Some(timestamp) = entry.timestamp.as_deref().and_then(parse_iso8601) else {
             continue;
         };
         let input = usage.input.unwrap_or(0);
@@ -169,13 +165,15 @@ pub fn snapshot(
         }
         session_count += 1;
         // P8: project keyed by the raw cwd string.
-        let project = projects.entry(cwd.clone()).or_insert_with(|| PiProjectUsage {
-            name: last_path_component(&cwd),
-            path: cwd.clone(),
-            usage: PiUsage::ZERO,
-            session_count: 0,
-            last_activity: None,
-        });
+        let project = projects
+            .entry(cwd.clone())
+            .or_insert_with(|| PiProjectUsage {
+                name: last_path_component(&cwd),
+                path: cwd.clone(),
+                usage: PiUsage::ZERO,
+                session_count: 0,
+                last_activity: None,
+            });
         project.session_count += 1;
 
         for turn in turns {

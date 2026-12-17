@@ -83,9 +83,9 @@ pub fn activation_leave() {
 /// the main screen's full height. (Carried over from the phase-0 POC.)
 #[cfg(target_os = "macos")]
 pub fn cursor_screen_position() -> gpui::Point<gpui::Pixels> {
+    use gpui::{Point, px};
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSEvent, NSScreen};
-    use gpui::{Point, px};
     let loc = NSEvent::mouseLocation();
     let main_height = MainThreadMarker::new()
         .and_then(NSScreen::mainScreen)

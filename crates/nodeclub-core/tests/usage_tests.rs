@@ -13,10 +13,7 @@ fn utc(secs: i64) -> DateTime<Utc> {
 }
 
 fn usage_map(entries: &[(&str, PiUsage)]) -> HashMap<String, PiUsage> {
-    entries
-        .iter()
-        .map(|(k, v)| (k.to_string(), *v))
-        .collect()
+    entries.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }
 
 #[test]
@@ -129,16 +126,41 @@ fn merged_sums_sources_and_merges_shared_projects() {
             turn_count: 2,
             ..PiUsage::ZERO
         },
-        by_model: usage_map(&[("m1", PiUsage { total_tokens: 20, turn_count: 2, ..PiUsage::ZERO })]),
-        today_by_model: usage_map(&[("m1", PiUsage { total_tokens: 20, turn_count: 2, ..PiUsage::ZERO })]),
+        by_model: usage_map(&[(
+            "m1",
+            PiUsage {
+                total_tokens: 20,
+                turn_count: 2,
+                ..PiUsage::ZERO
+            },
+        )]),
+        today_by_model: usage_map(&[(
+            "m1",
+            PiUsage {
+                total_tokens: 20,
+                turn_count: 2,
+                ..PiUsage::ZERO
+            },
+        )]),
         by_model_by_day: HashMap::new(),
         by_hour: HashMap::new(),
         by_project_by_day: HashMap::new(),
-        by_day: usage_map(&[("2026-09-16", PiUsage { total_tokens: 20, turn_count: 2, ..PiUsage::ZERO })]),
+        by_day: usage_map(&[(
+            "2026-09-16",
+            PiUsage {
+                total_tokens: 20,
+                turn_count: 2,
+                ..PiUsage::ZERO
+            },
+        )]),
         by_project: vec![PiProjectUsage {
             name: "projA".into(),
             path: "/tmp/projA".into(),
-            usage: PiUsage { total_tokens: 20, turn_count: 2, ..PiUsage::ZERO },
+            usage: PiUsage {
+                total_tokens: 20,
+                turn_count: 2,
+                ..PiUsage::ZERO
+            },
             session_count: 1,
             last_activity: Some(t1),
         }],
@@ -163,7 +185,11 @@ fn merged_sums_sources_and_merges_shared_projects() {
         by_project: vec![PiProjectUsage {
             name: "projA".into(),
             path: "/tmp/projA".into(),
-            usage: PiUsage { total_tokens: 10, turn_count: 1, ..PiUsage::ZERO },
+            usage: PiUsage {
+                total_tokens: 10,
+                turn_count: 1,
+                ..PiUsage::ZERO
+            },
             session_count: 2,
             last_activity: Some(t3),
         }],
@@ -188,7 +214,11 @@ fn merged_sums_sources_and_merges_shared_projects() {
         by_project: vec![PiProjectUsage {
             name: "other".into(),
             path: "/tmp/other".into(),
-            usage: PiUsage { total_tokens: 2, turn_count: 1, ..PiUsage::ZERO },
+            usage: PiUsage {
+                total_tokens: 2,
+                turn_count: 1,
+                ..PiUsage::ZERO
+            },
             session_count: 1,
             last_activity: Some(t2),
         }],
@@ -214,25 +244,42 @@ fn merged_empty_array_is_empty() {
 }
 #[test]
 fn by_model_for_period_follows_calendar_scopes() {
-    let mut by_model_by_day: std::collections::HashMap<String, std::collections::HashMap<String, PiUsage>> =
-        std::collections::HashMap::new();
+    let mut by_model_by_day: std::collections::HashMap<
+        String,
+        std::collections::HashMap<String, PiUsage>,
+    > = std::collections::HashMap::new();
     let mut days = std::collections::HashMap::new();
     days.insert(
         "2026-12-16".to_string(),
-        PiUsage { total_tokens: 100, ..PiUsage::ZERO },
+        PiUsage {
+            total_tokens: 100,
+            ..PiUsage::ZERO
+        },
     );
     days.insert(
         "2026-12-01".to_string(),
-        PiUsage { total_tokens: 50, ..PiUsage::ZERO },
+        PiUsage {
+            total_tokens: 50,
+            ..PiUsage::ZERO
+        },
     );
     days.insert(
         "2025-11-30".to_string(),
-        PiUsage { total_tokens: 7, ..PiUsage::ZERO },
+        PiUsage {
+            total_tokens: 7,
+            ..PiUsage::ZERO
+        },
     );
     by_model_by_day.insert("m1".to_string(), days);
 
     let mut today_by_model = std::collections::HashMap::new();
-    today_by_model.insert("m1".to_string(), PiUsage { total_tokens: 100, ..PiUsage::ZERO });
+    today_by_model.insert(
+        "m1".to_string(),
+        PiUsage {
+            total_tokens: 100,
+            ..PiUsage::ZERO
+        },
+    );
 
     let snapshot = UsageSnapshot {
         by_model_by_day: by_model_by_day.clone(),

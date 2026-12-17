@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Timelike, TimeZone, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::usage::PiUsage;
@@ -102,16 +102,10 @@ pub fn series(
         .date_naive();
     let mut points = Vec::with_capacity(length);
     for back in (0..length).rev() {
-        let Some(date) = start_date.checked_sub_days(chrono::naive::Days::new(back as u64))
-        else {
+        let Some(date) = start_date.checked_sub_days(chrono::naive::Days::new(back as u64)) else {
             continue;
         };
-        let key = format!(
-            "{:04}-{:02}-{:02}",
-            date.year(),
-            date.month(),
-            date.day()
-        );
+        let key = format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day());
         points.push(PiDayPoint {
             label: format!("{}/{}", date.month(), date.day()),
             usage: days.get(&key).copied().unwrap_or(PiUsage::ZERO),
@@ -191,15 +185,10 @@ pub fn merged(
 
 /// `~/.nodeclub-tracker/history.json`, overridable via `PI_HISTORY_FILE`
 /// (D5). `env_get` is injected so tests never touch process environment.
-pub fn default_history_file(
-    home: &Path,
-    env_get: &dyn Fn(&str) -> Option<OsString>,
-) -> PathBuf {
+pub fn default_history_file(home: &Path, env_get: &dyn Fn(&str) -> Option<OsString>) -> PathBuf {
     match env_get("PI_HISTORY_FILE") {
         Some(value) => PathBuf::from(value),
-        None => home
-            .join(".nodeclub-tracker")
-            .join("history.json"),
+        None => home.join(".nodeclub-tracker").join("history.json"),
     }
 }
 

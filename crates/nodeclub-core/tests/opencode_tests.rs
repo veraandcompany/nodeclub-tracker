@@ -116,7 +116,12 @@ fn make_database() -> (tempfile::TempDir, PathBuf) {
         "m2",
         "ses_a",
         TODAY_MS,
-        &assistant("openrouter", "deepseek-v4", "\"total\":40,\"input\":20,\"output\":20", "0.05"),
+        &assistant(
+            "openrouter",
+            "deepseek-v4",
+            "\"total\":40,\"input\":20,\"output\":20",
+            "0.05",
+        ),
     );
     insert_message(
         &conn,
@@ -132,7 +137,12 @@ fn make_database() -> (tempfile::TempDir, PathBuf) {
         "m4",
         "ses_b",
         YESTERDAY_MS,
-        &assistant("nodeclub", "qwen3.8-27b", "\"total\":10,\"input\":5,\"output\":5", "0"),
+        &assistant(
+            "nodeclub",
+            "qwen3.8-27b",
+            "\"total\":10,\"input\":5,\"output\":5",
+            "0",
+        ),
     );
 
     // projC / ses_c: openrouter only → project must not appear (slightly earlier ts)
@@ -141,7 +151,12 @@ fn make_database() -> (tempfile::TempDir, PathBuf) {
         "m5",
         "ses_c",
         TODAY_MS - 1_000,
-        &assistant("openrouter", "deepseek-v4", "\"total\":7,\"input\":3,\"output\":4", "0"),
+        &assistant(
+            "openrouter",
+            "deepseek-v4",
+            "\"total\":7,\"input\":3,\"output\":4",
+            "0",
+        ),
     );
     (dir, db_path)
 }
@@ -164,7 +179,11 @@ fn snapshot_rolls_up_with_provider_filter() {
     assert_eq!(snapshot.by_day["2026-09-16"].total_tokens, 100);
     assert_eq!(snapshot.by_day["2026-09-15"].total_tokens, 10);
     // projC (openrouter-only) is absent; per-project session counts are 1 each.
-    let names: Vec<&str> = snapshot.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = snapshot
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["projA", "projB"]);
     assert_eq!(snapshot.by_project[0].session_count, 1);
     assert_eq!(snapshot.by_project[0].usage.total_tokens, 100);
@@ -177,7 +196,11 @@ fn snapshot_provider_override() {
     let filtered = snapshot(&db_path, &providers(&["openrouter"]), now(), utc_offset());
     assert_eq!(filtered.all_time.total_tokens, 47);
     assert_eq!(filtered.all_time.cost, 0.05);
-    let names: Vec<&str> = filtered.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = filtered
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["projA", "projC"]);
 
     // New: an empty provider set falls back to the default provider set.
@@ -271,7 +294,12 @@ fn snapshot_coerces_real_and_text_columns() {
         "m1",
         "ses_a",
         TODAY_MS,
-        &assistant("nodeclub", "m", "\"total\":99.9,\"input\":\"55\",\"output\":\"abc\"", "0"),
+        &assistant(
+            "nodeclub",
+            "m",
+            "\"total\":99.9,\"input\":\"55\",\"output\":\"abc\"",
+            "0",
+        ),
     );
 
     let snapshot = snapshot(&db_path, &default_providers(), now(), utc_offset());

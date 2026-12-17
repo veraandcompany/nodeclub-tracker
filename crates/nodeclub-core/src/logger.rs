@@ -279,50 +279,50 @@ extern "C" fn crash_signal_handler(signal_number: libc::c_int) {
 /// Deliberately limited to async-signal-safe-ish calls (open/write/
 /// backtrace, no allocator, no Foundation).
 unsafe fn handle_fatal_signal(signal_number: libc::c_int) {
-  unsafe {
-    if let Some(path) = CRASH_LOG_PATH.get() {
-        let fd = libc::open(
-            path.as_ptr(),
-            libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND,
-            0o644,
-        );
-        if fd >= 0 {
-            // asctime_r format: "Thu Jul  3 14:22:31 2026"; 24 chars used.
-            let mut time_now: libc::time_t = 0;
-            libc::time(&mut time_now);
-            let mut time_info: libc::tm = std::mem::zeroed();
-            let mut timestamp = [0i8; 64];
-            if !libc::localtime_r(&time_now, &mut time_info).is_null() {
-                libc::asctime_r(&time_info, timestamp.as_mut_ptr());
-            }
-            // asctime_r writes 26 bytes (25 chars + NUL) into a 64-byte
-            // zeroed buffer; stop at the first NUL instead of validating
-            // the whole buffer (interior NULs would fail from_bytes_with_nul).
-            let bytes = std::slice::from_raw_parts(timestamp.as_ptr() as *const u8, timestamp.len());
-            let asctime = bytes
-                .iter()
-                .position(|&b| b == 0)
-                .and_then(|nul| CStr::from_bytes_with_nul(&bytes[..nul + 1]).ok())
-                .map(|c| c.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let header = crash_header(signal_number, &asctime, std::process::id() as i32);
-            libc::write(fd, header.as_ptr() as *const _, header.len());
+    unsafe {
+        if let Some(path) = CRASH_LOG_PATH.get() {
+            let fd = libc::open(
+                path.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND,
+                0o644,
+            );
+            if fd >= 0 {
+                // asctime_r format: "Thu Jul  3 14:22:31 2026"; 24 chars used.
+                let mut time_now: libc::time_t = 0;
+                libc::time(&mut time_now);
+                let mut time_info: libc::tm = std::mem::zeroed();
+                let mut timestamp = [0i8; 64];
+                if !libc::localtime_r(&time_now, &mut time_info).is_null() {
+                    libc::asctime_r(&time_info, timestamp.as_mut_ptr());
+                }
+                // asctime_r writes 26 bytes (25 chars + NUL) into a 64-byte
+                // zeroed buffer; stop at the first NUL instead of validating
+                // the whole buffer (interior NULs would fail from_bytes_with_nul).
+                let bytes =
+                    std::slice::from_raw_parts(timestamp.as_ptr() as *const u8, timestamp.len());
+                let asctime = bytes
+                    .iter()
+                    .position(|&b| b == 0)
+                    .and_then(|nul| CStr::from_bytes_with_nul(&bytes[..nul + 1]).ok())
+                    .map(|c| c.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let header = crash_header(signal_number, &asctime, std::process::id() as i32);
+                libc::write(fd, header.as_ptr() as *const _, header.len());
 
-            let mut frames: [*mut std::ffi::c_void; 128] =
-                [std::ptr::null_mut(); 128];
-            let frame_count = backtrace(frames.as_mut_ptr(), 128);
-            if frame_count > 0 {
-                backtrace_symbols_fd(frames.as_ptr(), frame_count, fd);
-            }
+                let mut frames: [*mut std::ffi::c_void; 128] = [std::ptr::null_mut(); 128];
+                let frame_count = backtrace(frames.as_mut_ptr(), 128);
+                if frame_count > 0 {
+                    backtrace_symbols_fd(frames.as_ptr(), frame_count, fd);
+                }
 
-            let footer = "=== end of crash dump ===\n";
-            libc::write(fd, footer.as_ptr() as *const _, footer.len());
-            libc::fsync(fd);
-            libc::close(fd);
+                let footer = "=== end of crash dump ===\n";
+                libc::write(fd, footer.as_ptr() as *const _, footer.len());
+                libc::fsync(fd);
+                libc::close(fd);
+            }
         }
+        restore_and_reraise(signal_number);
     }
-    restore_and_reraise(signal_number);
-  }
 }
 
 fn restore_and_reraise(signal_number: libc::c_int) {

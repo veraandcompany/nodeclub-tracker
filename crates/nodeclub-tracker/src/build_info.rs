@@ -29,8 +29,5 @@ pub fn launch_line() -> String {
 
 /// `shutdown: clean termination, pid P` (R6).
 pub fn shutdown_line() -> String {
-    format!(
-        "shutdown: clean termination, pid {}",
-        std::process::id()
-    )
+    format!("shutdown: clean termination, pid {}", std::process::id())
 }

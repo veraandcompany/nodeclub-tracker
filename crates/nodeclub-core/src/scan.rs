@@ -13,8 +13,8 @@ use std::time::SystemTime;
 use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::format;
-use crate::history::{self, PiUsageHistory};
 use crate::hermes::{self, HermesAgent};
+use crate::history::{self, PiUsageHistory};
 use crate::opencode;
 use crate::pi_reader;
 use crate::pi_watcher::{self, Status};
@@ -78,7 +78,11 @@ pub fn run(inputs: &ScanInputs<'_>) -> ScanOutput {
     let combined = UsageSnapshot::merged(&[pi.clone(), opencode.clone(), hermes.clone()]);
     let persisted = history::load(inputs.history_file);
     // UsageSnapshot rollups are HashMaps; the history store is a BTreeMap.
-    let live_days: BTreeMap<String, PiUsage> = combined.by_day.iter().map(|(key, value)| (key.clone(), *value)).collect();
+    let live_days: BTreeMap<String, PiUsage> = combined
+        .by_day
+        .iter()
+        .map(|(key, value)| (key.clone(), *value))
+        .collect();
     let merged = history::merged(
         &live_days,
         &persisted,
@@ -168,5 +172,8 @@ pub fn agents_log_line(agents: &[ScanAgent]) -> String {
         .filter(|agent| agent.status == Status::Working)
         .count();
     let idle = agents.len() - working;
-    format!("refresh: {} agents, {working} working, {idle} idle", agents.len())
+    format!(
+        "refresh: {} agents, {working} working, {idle} idle",
+        agents.len()
+    )
 }

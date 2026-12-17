@@ -173,7 +173,10 @@ mod tests {
         assert_eq!(parse_i64_prefix(" 12"), 12); // leading whitespace is skipped, as in SQLite
         assert_eq!(parse_i64_prefix("-7x"), -7);
         assert_eq!(parse_i64_prefix("0012"), 12);
-        assert_eq!(parse_i64_prefix("99999999999999999999999"), 999_999_999_999_999_999); // overflow shrinks the prefix
+        assert_eq!(
+            parse_i64_prefix("99999999999999999999999"),
+            999_999_999_999_999_999
+        ); // overflow shrinks the prefix
     }
 
     #[test]

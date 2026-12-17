@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use gpui::{Div, Pixels, SharedString, div, px};
 use gpui::prelude::*;
+use gpui::{Div, Pixels, SharedString, div, px};
 use nodeclub_core::logger;
 
 use crate::{build_info, dashboard, settings, theme};
@@ -46,10 +46,7 @@ pub fn open(cx: &mut gpui::App) {
     };
 
     let options = gpui::WindowOptions {
-        window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds {
-            origin,
-            size,
-        })),
+        window_bounds: Some(gpui::WindowBounds::Windowed(gpui::Bounds { origin, size })),
         titlebar: Some(gpui::TitlebarOptions {
             title: Some(SharedString::from("Settings")),
             ..Default::default()
@@ -72,15 +69,13 @@ pub fn open(cx: &mut gpui::App) {
         window.activate_window();
         cx.new(|_| SettingsView)
     });
-    cx.spawn(async move |cx| {
-        match task.await {
-            Ok(handle) => {
-                let handle: gpui::AnyWindowHandle = handle.into();
-                SETTINGS_WINDOW.with(|cell| *cell.borrow_mut() = Some(handle));
-                let _ = cx;
-            }
-            Err(e) => eprintln!("failed to open settings window: {e}"),
+    cx.spawn(async move |cx| match task.await {
+        Ok(handle) => {
+            let handle: gpui::AnyWindowHandle = handle.into();
+            SETTINGS_WINDOW.with(|cell| *cell.borrow_mut() = Some(handle));
+            let _ = cx;
         }
+        Err(e) => eprintln!("failed to open settings window: {e}"),
     })
     .detach();
 }
@@ -172,7 +167,11 @@ impl gpui::Render for SettingsView {
                     "Refresh",
                     refresh_picker(&theme, refresh_interval),
                 ))
-                .child(form_row(&theme, "Verbose logging", verbose_toggle(&theme, verbose)))
+                .child(form_row(
+                    &theme,
+                    "Verbose logging",
+                    verbose_toggle(&theme, verbose),
+                ))
                 .child(
                     div()
                         .text_size(px(10.0))
@@ -206,15 +205,15 @@ impl gpui::Render for SettingsView {
                 .child(labeled_row(
                     &theme,
                     "Version",
-                    &format!(
-                        "{} ({})",
-                        build_info::short_version(),
-                        build_info::build()
-                    ),
+                    &format!("{} ({})", build_info::short_version(), build_info::build()),
                 ))
                 .child(path_row(&theme, "Pi sessions", &sessions_dir))
                 .child(path_row(&theme, "OpenCode data", &opencode_data_dir))
-                .child(path_row(&theme, "Usage history", &crate::paths::history_file(&home)))
+                .child(path_row(
+                    &theme,
+                    "Usage history",
+                    &crate::paths::history_file(&home),
+                ))
                 .child(path_row(&theme, "Log file", &crate::paths::log_file(&home))),
         );
 
@@ -366,14 +365,13 @@ fn verbose_toggle(theme: &theme::Theme, on: bool) -> impl IntoElement {
         .rounded_full()
         .px(px(2.0))
         .cursor_pointer()
-        .bg(if on { theme.toggle_track_on } else { theme.toggle_track_off })
+        .bg(if on {
+            theme.toggle_track_on
+        } else {
+            theme.toggle_track_off
+        })
         .when(!on, |this| this.justify_start())
-        .child(
-            div()
-                .size(px(18.0))
-                .rounded_full()
-                .bg(theme.toggle_knob),
-        )
+        .child(div().size(px(18.0)).rounded_full().bg(theme.toggle_knob))
         .on_click(|_, _, cx| {
             cx.stop_propagation();
             toggle_verbose(cx);
@@ -446,7 +444,10 @@ mod tests {
 
     #[test]
     fn test_middle_truncate_keeps_head_and_tail() {
-        let long = format!("{}/a/very/deeply/nested/directory/structure/that/is/long.json", std::env::var("HOME").unwrap_or_default());
+        let long = format!(
+            "{}/a/very/deeply/nested/directory/structure/that/is/long.json",
+            std::env::var("HOME").unwrap_or_default()
+        );
         let out = middle_truncate(&long, 48);
         assert!(out.chars().count() <= 49); // 30 head + … + tail
         assert!(out.contains('…'));

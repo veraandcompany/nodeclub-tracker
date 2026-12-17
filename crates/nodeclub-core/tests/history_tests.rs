@@ -7,7 +7,7 @@ use std::fs;
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nodeclub_core::history::{
-    PiUsageHistory, PiUsagePeriod, default_history_file, day_key, load, merged, period, save,
+    PiUsageHistory, PiUsagePeriod, day_key, default_history_file, load, merged, period, save,
     series, window,
 };
 use nodeclub_core::usage::PiUsage;
@@ -44,10 +44,7 @@ fn days(pairs: &[(&str, i64)]) -> BTreeMap<String, PiUsage> {
 #[test]
 fn day_key_format() {
     // 2026-09-06T00:00:00Z
-    let date = Utc
-        .timestamp_opt(1_788_652_800, 0)
-        .single()
-        .unwrap();
+    let date = Utc.timestamp_opt(1_788_652_800, 0).single().unwrap();
     assert_eq!(day_key(date, utc_offset()), "2026-09-06");
 }
 
@@ -91,7 +88,7 @@ fn period_day_returns_current_day_only() {
 fn period_month_sums_current_month_only() {
     let days = days(&[
         ("2026-09-16", 10),
-        ("2026-09-06", 20), // same month
+        ("2026-09-06", 20),  // same month
         ("2026-08-30", 100), // previous month: excluded
     ]);
     let month = period(PiUsagePeriod::Month, &days, now(), utc_offset());
@@ -112,9 +109,18 @@ fn period_year_sums_current_year_only() {
 #[test]
 fn period_empty_history_is_zero() {
     let days: BTreeMap<String, PiUsage> = BTreeMap::new();
-    assert_eq!(period(PiUsagePeriod::Day, &days, now(), utc_offset()), PiUsage::ZERO);
-    assert_eq!(period(PiUsagePeriod::Month, &days, now(), utc_offset()), PiUsage::ZERO);
-    assert_eq!(period(PiUsagePeriod::Year, &days, now(), utc_offset()), PiUsage::ZERO);
+    assert_eq!(
+        period(PiUsagePeriod::Day, &days, now(), utc_offset()),
+        PiUsage::ZERO
+    );
+    assert_eq!(
+        period(PiUsagePeriod::Month, &days, now(), utc_offset()),
+        PiUsage::ZERO
+    );
+    assert_eq!(
+        period(PiUsagePeriod::Year, &days, now(), utc_offset()),
+        PiUsage::ZERO
+    );
 }
 
 // MARK: - Merge
@@ -199,13 +205,16 @@ fn store_loads_real_0_5_0_history_file() {
             turn_count: 3,
         }
     );
-    assert_eq!(loaded.days["2026-09-15"], PiUsage {
-        input: 5,
-        output: 5,
-        total_tokens: 10,
-        turn_count: 1,
-        ..PiUsage::ZERO
-    });
+    assert_eq!(
+        loaded.days["2026-09-15"],
+        PiUsage {
+            input: 5,
+            output: 5,
+            total_tokens: 10,
+            turn_count: 1,
+            ..PiUsage::ZERO
+        }
+    );
 }
 
 #[test]
@@ -221,10 +230,12 @@ fn store_save_creates_parent_directories() {
 #[test]
 fn default_history_file_env_override() {
     let home = tempfile::tempdir().unwrap();
-    let env: BTreeMap<String, OsString> =
-        [("PI_HISTORY_FILE".to_string(), OsString::from("/tmp/override.json"))]
-            .into_iter()
-            .collect();
+    let env: BTreeMap<String, OsString> = [(
+        "PI_HISTORY_FILE".to_string(),
+        OsString::from("/tmp/override.json"),
+    )]
+    .into_iter()
+    .collect();
     assert_eq!(
         default_history_file(home.path(), &|key| env.get(key).cloned()),
         std::path::Path::new("/tmp/override.json")

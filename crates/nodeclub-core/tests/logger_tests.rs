@@ -46,7 +46,10 @@ fn log_writes_timestamped_line_when_toggle_on() {
     let content = fs::read_to_string(&path).unwrap();
     // Pattern: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[info\] hello world\n
     let suffix = " [info] hello world\n";
-    assert!(content.ends_with(suffix), "unexpected log format: {content:?}");
+    assert!(
+        content.ends_with(suffix),
+        "unexpected log format: {content:?}"
+    );
     let stamp = &content[..content.len() - suffix.len()];
     assert_eq!(stamp.len(), 19);
     for (index, byte) in stamp.chars().enumerate() {
@@ -107,7 +110,10 @@ fn rotation_shifts_one_generation() {
     let rotated = fs::read_to_string(old_log(&_dir)).unwrap();
     assert_eq!(rotated.len(), 2_000_001);
     let fresh = fs::read_to_string(&path).unwrap();
-    assert!(fresh.ends_with("[info] new\n"), "unexpected fresh log: {fresh}");
+    assert!(
+        fresh.ends_with("[info] new\n"),
+        "unexpected fresh log: {fresh}"
+    );
     assert!(fresh.len() < 2_000);
 }
 
@@ -118,7 +124,10 @@ fn rotation_is_no_op_under_limit() {
     append_line(Level::Info, "new", &path, fixed(), utc_offset());
     assert!(!old_log(&_dir).exists());
     let content = fs::read_to_string(&path).unwrap();
-    assert!(content.starts_with("small\n"), "existing content must survive");
+    assert!(
+        content.starts_with("small\n"),
+        "existing content must survive"
+    );
     assert!(content.ends_with("[info] new\n"));
 }
 

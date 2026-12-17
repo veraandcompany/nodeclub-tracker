@@ -197,7 +197,9 @@ impl UsageSnapshot {
         let Some(first) = iter.next() else {
             return Self::empty();
         };
-        iter.fold(first.clone(), |acc, snapshot| merge_pair(acc, snapshot.clone()))
+        iter.fold(first.clone(), |acc, snapshot| {
+            merge_pair(acc, snapshot.clone())
+        })
     }
 }
 

@@ -52,7 +52,12 @@ pub fn database_urls(home: &Path) -> Vec<PathBuf> {
     if let Ok(entries) = std::fs::read_dir(&profiles) {
         let mut names: Vec<(String, PathBuf)> = entries
             .flatten()
-            .map(|entry| (entry.file_name().to_string_lossy().into_owned(), entry.path()))
+            .map(|entry| {
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    entry.path(),
+                )
+            })
             .collect();
         names.sort_by(|a, b| a.0.cmp(&b.0));
         for (_, entry) in names {
@@ -86,11 +91,7 @@ pub fn snapshot(
     UsageSnapshot::merged(&snapshots)
 }
 
-fn snapshot_database(
-    db_path: &Path,
-    now: DateTime<Utc>,
-    day_offset: FixedOffset,
-) -> UsageSnapshot {
+fn snapshot_database(db_path: &Path, now: DateTime<Utc>, day_offset: FixedOffset) -> UsageSnapshot {
     let Ok(conn) = sqlite_util::open_read_only(db_path) else {
         return UsageSnapshot::empty();
     };
@@ -112,13 +113,9 @@ fn snapshot_database(
 }
 
 fn table_exists(conn: &rusqlite::Connection, name: &str) -> bool {
-    conn.prepare_cached(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
-    )
-    .and_then(|mut stmt| {
-        stmt.exists(rusqlite::params![name])
-    })
-    .unwrap_or(false)
+    conn.prepare_cached("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")
+        .and_then(|mut stmt| stmt.exists(rusqlite::params![name]))
+        .unwrap_or(false)
 }
 
 fn collect_route_rows(conn: &rusqlite::Connection, sql: &str) -> Option<Vec<RouteRow>> {
@@ -217,7 +214,10 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
     let mut project_sessions: HashMap<String, HashSet<String>> = HashMap::new();
     let mut session_ids: HashSet<String> = HashSet::new();
 
-    for row in rows.iter().filter(|row| is_node_club(row.base_url.as_deref())) {
+    for row in rows
+        .iter()
+        .filter(|row| is_node_club(row.base_url.as_deref()))
+    {
         let usage = PiUsage {
             input: row.input,
             output: row.output,
@@ -236,7 +236,11 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
         *by_hour
             .entry(hour_key(row.started_at, day_offset))
             .or_default() += usage;
-        let path = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()).unwrap_or("");
+        let path = row
+            .cwd
+            .as_deref()
+            .filter(|cwd| !cwd.is_empty())
+            .unwrap_or("");
         *by_project_by_day
             .entry(path.to_string())
             .or_default()
@@ -258,22 +262,31 @@ fn rollup(rows: &[RouteRow], now: DateTime<Utc>, day_offset: FixedOffset) -> Usa
         }
         session_ids.insert(row.session_id.clone());
 
-        let path = row.cwd.as_deref().filter(|cwd| !cwd.is_empty()).unwrap_or("");
+        let path = row
+            .cwd
+            .as_deref()
+            .filter(|cwd| !cwd.is_empty())
+            .unwrap_or("");
         let name = if path.is_empty() {
             "Hermes".to_string()
         } else {
             crate::util::last_path_component(path)
         };
-        let project = projects.entry(path.to_string()).or_insert_with(|| PiProjectUsage {
-            name,
-            path: path.to_string(),
-            usage: PiUsage::ZERO,
-            session_count: 0,
-            last_activity: None,
-        });
+        let project = projects
+            .entry(path.to_string())
+            .or_insert_with(|| PiProjectUsage {
+                name,
+                path: path.to_string(),
+                usage: PiUsage::ZERO,
+                session_count: 0,
+                last_activity: None,
+            });
         project.usage += usage;
-        project.last_activity =
-            Some(project.last_activity.map_or(row.last_active, |max| max.max(row.last_active)));
+        project.last_activity = Some(
+            project
+                .last_activity
+                .map_or(row.last_active, |max| max.max(row.last_active)),
+        );
         project_sessions
             .entry(path.to_string())
             .or_default()
@@ -341,7 +354,12 @@ pub fn find_agents(
 ) -> Vec<HermesAgent> {
     let mut agents = Vec::new();
     for db_path in db_paths {
-        agents.extend(find_agents_database(db_path, now, working_window, recent_window));
+        agents.extend(find_agents_database(
+            db_path,
+            now,
+            working_window,
+            recent_window,
+        ));
     }
     agents.sort_by(|a, b| {
         b.last_activity
@@ -353,12 +371,7 @@ pub fn find_agents(
 
 /// Convenience wrapper with the default windows.
 pub fn find_agents_default_windows(db_paths: &[PathBuf], now: DateTime<Utc>) -> Vec<HermesAgent> {
-    find_agents(
-        db_paths,
-        now,
-        DEFAULT_WORKING_WINDOW,
-        DEFAULT_RECENT_WINDOW,
-    )
+    find_agents(db_paths, now, DEFAULT_WORKING_WINDOW, DEFAULT_RECENT_WINDOW)
 }
 
 fn find_agents_database(

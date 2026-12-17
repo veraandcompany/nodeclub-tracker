@@ -9,8 +9,7 @@ use std::path::Path;
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nodeclub_core::pi_reader::{
-    self, default_providers, parse_session_bytes, parse_session_lines, providers_from_env,
-    snapshot,
+    self, default_providers, parse_session_bytes, parse_session_lines, providers_from_env, snapshot,
 };
 
 /// 2026-09-16T12:00:00Z — same pinned `now` as the Swift tests.
@@ -69,10 +68,7 @@ fn parse_session_extracts_cwd_and_assistant_turns_only() {
     let session = parse_session_lines(FIXTURE_LINES);
     assert_eq!(session.cwd.as_deref(), Some("/tmp/projA"));
     assert_eq!(session.turns.len(), 2);
-    assert_eq!(
-        session.turns[0].model.as_deref(),
-        Some("qwen3.8-27b")
-    );
+    assert_eq!(session.turns[0].model.as_deref(), Some("qwen3.8-27b"));
     assert_eq!(session.turns[0].usage.input, 100);
     assert!((session.turns[0].usage.cost - 0.3).abs() < 0.0001);
 }
@@ -122,10 +118,25 @@ fn snapshot_aggregates_today_and_all_time() {
 
 #[test]
 fn snapshot_groups_by_project() {
-    let a = vec![session_json("/tmp/projA", "2026-09-16T10:00:00.000Z", 100, DEFAULT_PROVIDER)];
+    let a = vec![session_json(
+        "/tmp/projA",
+        "2026-09-16T10:00:00.000Z",
+        100,
+        DEFAULT_PROVIDER,
+    )];
     let b = vec![
-        session_json("/tmp/projB", "2026-09-16T11:00:00.000Z", 10, DEFAULT_PROVIDER),
-        session_json("/tmp/projB", "2026-09-16T12:00:00.000Z", 5, DEFAULT_PROVIDER),
+        session_json(
+            "/tmp/projB",
+            "2026-09-16T11:00:00.000Z",
+            10,
+            DEFAULT_PROVIDER,
+        ),
+        session_json(
+            "/tmp/projB",
+            "2026-09-16T12:00:00.000Z",
+            5,
+            DEFAULT_PROVIDER,
+        ),
     ];
     let tmp = make_temp_sessions_dir(&[("/tmp/projA", &a), ("/tmp/projB", &b)]);
 
@@ -159,8 +170,12 @@ fn snapshot_only_counts_configured_providers() {
         r#"{"type":"message","id":"m-ls","parentId":"m-nc","timestamp":"2026-09-16T10:00:02.000Z","message":{"role":"assistant","content":[],"provider":"lmstudio","model":"qwen-local","usage":{"input":20,"output":20,"totalTokens":40,"cost":{"total":0}},"stopReason":"stop"}}"#,
     ]
     .join("\n");
-    let other_only =
-        vec![session_json("/tmp/projB", "2026-09-16T11:00:00.000Z", 15, "lmstudio")];
+    let other_only = vec![session_json(
+        "/tmp/projB",
+        "2026-09-16T11:00:00.000Z",
+        15,
+        "lmstudio",
+    )];
     let tmp = make_temp_sessions_dir(&[("/tmp/projA", &[mixed]), ("/tmp/projB", &other_only)]);
 
     let snap = snapshot(tmp.path(), &providers(&["nodeclub"]), now(), utc_offset());
@@ -228,7 +243,8 @@ fn parse_session_skips_line_on_field_type_mismatch() {
     assert!(session.turns.is_empty());
 
     // A non-string role also fails the line.
-    let bad_role = r#"{"type":"message","timestamp":"2026-09-16T10:00:01.000Z","message":{"role":42}}"#;
+    let bad_role =
+        r#"{"type":"message","timestamp":"2026-09-16T10:00:01.000Z","message":{"role":42}}"#;
     assert!(parse_session_lines(&[bad_role]).turns.is_empty());
 }
 
@@ -256,7 +272,8 @@ fn parse_session_missing_total_tokens_falls_back_to_sum() {
 #[test]
 fn snapshot_empty_model_string_is_a_valid_key() {
     // P10: empty string is a valid pi model key.
-    let line = r#"{"type":"session","id":"s1","timestamp":"2026-09-16T10:00:00.000Z","cwd":"/tmp/projA"}"#;
+    let line =
+        r#"{"type":"session","id":"s1","timestamp":"2026-09-16T10:00:00.000Z","cwd":"/tmp/projA"}"#;
     let turn = r#"{"type":"message","timestamp":"2026-09-16T10:00:01.000Z","message":{"role":"assistant","provider":"nodeclub","model":"","usage":{"totalTokens":5}}}"#;
     let tmp = make_temp_sessions_dir(&[("/tmp/projA", &[format!("{line}\n{turn}")])]);
 
@@ -267,7 +284,8 @@ fn snapshot_empty_model_string_is_a_valid_key() {
 #[test]
 fn snapshot_future_turns_count_in_all_time_not_today() {
     // P9: a turn after `now` is in byDay/allTime but not today.
-    let line = r#"{"type":"session","id":"s1","timestamp":"2026-09-16T10:00:00.000Z","cwd":"/tmp/projA"}"#;
+    let line =
+        r#"{"type":"session","id":"s1","timestamp":"2026-09-16T10:00:00.000Z","cwd":"/tmp/projA"}"#;
     let future = r#"{"type":"message","timestamp":"2026-09-16T13:00:00.000Z","message":{"role":"assistant","provider":"nodeclub","model":"m","usage":{"totalTokens":9}}}"#;
     let tmp = make_temp_sessions_dir(&[("/tmp/projA", &[format!("{line}\n{future}")])]);
 

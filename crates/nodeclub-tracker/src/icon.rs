@@ -28,8 +28,24 @@ pub fn terminal_icon_rgba(working: bool) -> Vec<u8> {
     for y in 0..SIZE {
         for x in 0..SIZE {
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let in_outer = rounded_rect_sdf(px, py, inset, inset, SIZE as f32 - inset, SIZE as f32 - inset, radius);
-            let in_inner = rounded_rect_sdf(px, py, inset + stroke, inset + stroke, SIZE as f32 - inset - stroke, SIZE as f32 - inset - stroke, radius - stroke);
+            let in_outer = rounded_rect_sdf(
+                px,
+                py,
+                inset,
+                inset,
+                SIZE as f32 - inset,
+                SIZE as f32 - inset,
+                radius,
+            );
+            let in_inner = rounded_rect_sdf(
+                px,
+                py,
+                inset + stroke,
+                inset + stroke,
+                SIZE as f32 - inset - stroke,
+                SIZE as f32 - inset - stroke,
+                radius - stroke,
+            );
             if in_outer < 0.0 && in_inner >= 0.0 {
                 set(&mut buf, x, y, 255);
             }

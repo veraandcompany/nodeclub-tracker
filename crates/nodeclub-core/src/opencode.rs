@@ -117,10 +117,9 @@ pub fn snapshot(
         let Some(timestamp) = epoch_ms_to_datetime(sqlite_util::col_i64(row, 0)) else {
             continue;
         };
-        let (Some(session_id), Some(directory)) = (
-            sqlite_util::col_text(row, 1),
-            sqlite_util::col_text(row, 2),
-        ) else {
+        let (Some(session_id), Some(directory)) =
+            (sqlite_util::col_text(row, 1), sqlite_util::col_text(row, 2))
+        else {
             continue;
         };
         if directory.is_empty() {
@@ -147,9 +146,7 @@ pub fn snapshot(
         all_time += usage;
         let day = day_key(timestamp, day_offset);
         *by_day.entry(day.clone()).or_default() += usage;
-        *by_hour
-            .entry(hour_key(timestamp, day_offset))
-            .or_default() += usage;
+        *by_hour.entry(hour_key(timestamp, day_offset)).or_default() += usage;
         *by_project_by_day
             .entry(directory.clone())
             .or_default()
@@ -175,13 +172,15 @@ pub fn snapshot(
             .or_default()
             .insert(session_id);
 
-        let project = projects.entry(directory.clone()).or_insert_with(|| PiProjectUsage {
-            name: crate::util::last_path_component(&directory),
-            path: directory.clone(),
-            usage: PiUsage::ZERO,
-            session_count: 0,
-            last_activity: None,
-        });
+        let project = projects
+            .entry(directory.clone())
+            .or_insert_with(|| PiProjectUsage {
+                name: crate::util::last_path_component(&directory),
+                path: directory.clone(),
+                usage: PiUsage::ZERO,
+                session_count: 0,
+                last_activity: None,
+            });
         project.usage += usage;
         project.last_activity = Some(
             project

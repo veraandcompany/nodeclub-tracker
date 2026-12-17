@@ -1,15 +1,15 @@
 //! 1:1 port of `HermesSessionReaderTests.swift` (behaviors H1–H8, D4).
 //! Fixtures and schema are copied verbatim from the Swift tests.
 
+use chrono::{DateTime, FixedOffset, TimeZone, Utc};
+use nodeclub_core::hermes::{self, HermesAgent, database_urls, default_home, snapshot};
+use nodeclub_core::pi_watcher::Status;
+use nodeclub_core::usage::UsageSnapshot;
+use rusqlite::{Connection, params};
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use chrono::{DateTime, FixedOffset, TimeZone, Utc};
-use nodeclub_core::hermes::{self, HermesAgent, default_home, database_urls, snapshot};
-use nodeclub_core::pi_watcher::Status;
-use nodeclub_core::usage::UsageSnapshot;
-use rusqlite::{Connection, params};
 
 /// 2026-09-16T12:00:00Z — same pinned `now` as the Swift tests.
 const NOW_SECS: i64 = 1_789_560_000;
@@ -202,12 +202,78 @@ fn only_node_club_routes_count() {
     let conn = Connection::open(&db_path).unwrap();
 
     // ses_a: nodeclub (100/40) + openrouter (40/20) on the same session.
-    insert_session(&conn, "ses_a", "cli", None, Some("/tmp/projA"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_a", "qwen3.8-27b", NODE_CLUB_URL, 100, 40, 10, 2, 3, 0.5, 3);
-    insert_route(&conn, "ses_a", "deepseek-v4", OPEN_ROUTER_URL, 40, 20, 0, 0, 0, 0.1, 2);
+    insert_session(
+        &conn,
+        "ses_a",
+        "cli",
+        None,
+        Some("/tmp/projA"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_a",
+        "qwen3.8-27b",
+        NODE_CLUB_URL,
+        100,
+        40,
+        10,
+        2,
+        3,
+        0.5,
+        3,
+    );
+    insert_route(
+        &conn,
+        "ses_a",
+        "deepseek-v4",
+        OPEN_ROUTER_URL,
+        40,
+        20,
+        0,
+        0,
+        0,
+        0.1,
+        2,
+    );
     // ses_b: openrouter only → excluded entirely, projB must not appear.
-    insert_session(&conn, "ses_b", "cli", None, Some("/tmp/projB"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_b", "deepseek-v4", OPEN_ROUTER_URL, 50, 10, 0, 0, 0, 0.0, 2);
+    insert_session(
+        &conn,
+        "ses_b",
+        "cli",
+        None,
+        Some("/tmp/projB"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_b",
+        "deepseek-v4",
+        OPEN_ROUTER_URL,
+        50,
+        10,
+        0,
+        0,
+        0,
+        0.0,
+        2,
+    );
 
     let snapshot = snapshot_of(&db_path);
     assert_eq!(snapshot.all_time.input, 100);
@@ -219,7 +285,11 @@ fn only_node_club_routes_count() {
     assert_eq!(snapshot.session_count, 1);
     let models: HashSet<&str> = snapshot.by_model.keys().map(String::as_str).collect();
     assert_eq!(models, HashSet::from(["qwen3.8-27b"]));
-    let names: Vec<&str> = snapshot.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = snapshot
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["projA"]);
     assert_eq!(snapshot.by_project[0].session_count, 1);
     assert_eq!(snapshot.by_project[0].usage.total_tokens, 140);
@@ -235,12 +305,71 @@ fn day_attribution_uses_started_at() {
     let conn = Connection::open(&db_path).unwrap();
 
     // Started today.
-    insert_session(&conn, "ses_today", "cli", None, Some("/tmp/a"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_today", "m1", NODE_CLUB_URL, 10, 10, 0, 0, 0, 0.0, 1);
+    insert_session(
+        &conn,
+        "ses_today",
+        "cli",
+        None,
+        Some("/tmp/a"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_today",
+        "m1",
+        NODE_CLUB_URL,
+        10,
+        10,
+        0,
+        0,
+        0,
+        0.0,
+        1,
+    );
     // Started yesterday; its activity timestamps are also yesterday.
-    insert_session(&conn, "ses_yesterday", "cli", None, Some("/tmp/b"), YESTERDAY_EPOCH, None, None, Some(YESTERDAY_EPOCH + 1800.0), 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_yesterday", "m1", NODE_CLUB_URL, 5, 5, 0, 0, 0, 0.0, 1);
-    insert_message(&conn, "ses_yesterday", YESTERDAY_EPOCH + 1800.0, "assistant");
+    insert_session(
+        &conn,
+        "ses_yesterday",
+        "cli",
+        None,
+        Some("/tmp/b"),
+        YESTERDAY_EPOCH,
+        None,
+        None,
+        Some(YESTERDAY_EPOCH + 1800.0),
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_yesterday",
+        "m1",
+        NODE_CLUB_URL,
+        5,
+        5,
+        0,
+        0,
+        0,
+        0.0,
+        1,
+    );
+    insert_message(
+        &conn,
+        "ses_yesterday",
+        YESTERDAY_EPOCH + 1800.0,
+        "assistant",
+    );
 
     let snapshot = snapshot_of(&db_path);
     assert_eq!(snapshot.by_day["2026-09-16"].total_tokens, 20);
@@ -257,8 +386,38 @@ fn fallback_to_sessions_rows_without_route_table() {
     let db_path = make_database(home.path(), false);
     let conn = Connection::open(&db_path).unwrap();
 
-    insert_session(&conn, "ses_a", "cli", Some("m1"), Some("/tmp/projC"), TODAY_EPOCH, None, None, None, 70, 30, 0.2, 4, Some(NODE_CLUB_URL));
-    insert_session(&conn, "ses_b", "cli", None, Some("/tmp/projD"), TODAY_EPOCH, None, None, None, 10, 10, 0.0, 1, Some(OPEN_ROUTER_URL));
+    insert_session(
+        &conn,
+        "ses_a",
+        "cli",
+        Some("m1"),
+        Some("/tmp/projC"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        70,
+        30,
+        0.2,
+        4,
+        Some(NODE_CLUB_URL),
+    );
+    insert_session(
+        &conn,
+        "ses_b",
+        "cli",
+        None,
+        Some("/tmp/projD"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        10,
+        10,
+        0.0,
+        1,
+        Some(OPEN_ROUTER_URL),
+    );
 
     let snapshot = snapshot_of(&db_path);
     assert_eq!(snapshot.all_time.input, 70);
@@ -267,7 +426,11 @@ fn fallback_to_sessions_rows_without_route_table() {
     assert_eq!(snapshot.session_count, 1);
     let models: HashSet<&str> = snapshot.by_model.keys().map(String::as_str).collect();
     assert_eq!(models, HashSet::from(["m1"]));
-    let names: Vec<&str> = snapshot.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = snapshot
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["projC"]);
 }
 
@@ -298,12 +461,43 @@ fn gateway_sessions_without_cwd_use_fallback_project() {
     let db_path = make_database(home.path(), true);
     let conn = Connection::open(&db_path).unwrap();
 
-    insert_session(&conn, "ses_telegram", "telegram", None, None, TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_telegram", "m1", NODE_CLUB_URL, 10, 5, 0, 0, 0, 0.0, 1);
+    insert_session(
+        &conn,
+        "ses_telegram",
+        "telegram",
+        None,
+        None,
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_telegram",
+        "m1",
+        NODE_CLUB_URL,
+        10,
+        5,
+        0,
+        0,
+        0,
+        0.0,
+        1,
+    );
 
     let snapshot = snapshot_of(&db_path);
     assert_eq!(snapshot.all_time.total_tokens, 15);
-    let names: Vec<&str> = snapshot.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = snapshot
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["Hermes"]);
     assert_eq!(snapshot.by_project[0].path, "");
     assert_eq!(snapshot.by_project[0].session_count, 1);
@@ -316,9 +510,48 @@ fn session_with_multiple_node_club_routes_counts_session_once() {
     let conn = Connection::open(&db_path).unwrap();
 
     // Two models on the same NodeClub endpoint in one session.
-    insert_session(&conn, "ses_a", "cli", None, Some("/tmp/multi"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
-    insert_route(&conn, "ses_a", "model-a", NODE_CLUB_URL, 10, 10, 0, 0, 0, 0.0, 1);
-    insert_route(&conn, "ses_a", "model-b", NODE_CLUB_URL, 1, 1, 0, 0, 0, 0.0, 1);
+    insert_session(
+        &conn,
+        "ses_a",
+        "cli",
+        None,
+        Some("/tmp/multi"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
+    insert_route(
+        &conn,
+        "ses_a",
+        "model-a",
+        NODE_CLUB_URL,
+        10,
+        10,
+        0,
+        0,
+        0,
+        0.0,
+        1,
+    );
+    insert_route(
+        &conn,
+        "ses_a",
+        "model-b",
+        NODE_CLUB_URL,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0.0,
+        1,
+    );
 
     let snapshot = snapshot_of(&db_path);
     assert_eq!(snapshot.all_time.total_tokens, 22);
@@ -341,23 +574,60 @@ fn profile_databases_are_discovered_and_aggregated() {
     fs::write(profile_dir.join("notes.txt"), "junk").unwrap();
 
     let conn = Connection::open(&main_db).unwrap();
-    insert_session(&conn, "ses_a", "cli", None, Some("/tmp/p1"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
+    insert_session(
+        &conn,
+        "ses_a",
+        "cli",
+        None,
+        Some("/tmp/p1"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
     insert_route(&conn, "ses_a", "m1", NODE_CLUB_URL, 10, 10, 0, 0, 0, 0.0, 1);
 
     let conn = Connection::open(&profile_db).unwrap();
-    insert_session(&conn, "ses_b", "cli", None, Some("/tmp/p2"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, None);
+    insert_session(
+        &conn,
+        "ses_b",
+        "cli",
+        None,
+        Some("/tmp/p2"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        None,
+    );
     insert_route(&conn, "ses_b", "m1", NODE_CLUB_URL, 5, 5, 0, 0, 0, 0.0, 1);
 
     let urls = database_urls(home.path());
     assert_eq!(
         urls,
-        vec![main_db.canonicalize().unwrap(), profile_db.canonicalize().unwrap()]
+        vec![
+            main_db.canonicalize().unwrap(),
+            profile_db.canonicalize().unwrap()
+        ]
     );
 
     let snapshot = snapshot(&urls, now(), utc_offset());
     assert_eq!(snapshot.all_time.total_tokens, 30);
     assert_eq!(snapshot.session_count, 2);
-    let names: Vec<&str> = snapshot.by_project.iter().map(|p| p.name.as_str()).collect();
+    let names: Vec<&str> = snapshot
+        .by_project
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
     assert_eq!(names, ["p1", "p2"]);
 }
 
@@ -374,18 +644,93 @@ fn watcher_lists_only_live_node_club_sessions() {
     let conn = Connection::open(&db_path).unwrap();
 
     // Live, active 30s ago → working.
-    insert_session(&conn, "s1", "cli", None, Some("/tmp/w1"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, Some(NODE_CLUB_URL));
+    insert_session(
+        &conn,
+        "s1",
+        "cli",
+        None,
+        Some("/tmp/w1"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        Some(NODE_CLUB_URL),
+    );
     insert_message(&conn, "s1", NOW_EPOCH - 30.0, "assistant");
     // Live, active 10 min ago → idle.
-    insert_session(&conn, "s2", "cli", None, Some("/tmp/w2"), TODAY_EPOCH, None, None, Some(NOW_EPOCH - 600.0), 0, 0, 0.0, 0, Some(NODE_CLUB_URL));
+    insert_session(
+        &conn,
+        "s2",
+        "cli",
+        None,
+        Some("/tmp/w2"),
+        TODAY_EPOCH,
+        None,
+        None,
+        Some(NOW_EPOCH - 600.0),
+        0,
+        0,
+        0.0,
+        0,
+        Some(NODE_CLUB_URL),
+    );
     // Live on OpenRouter → excluded (strict NodeClub-only).
-    insert_session(&conn, "s3", "cli", None, Some("/tmp/w3"), TODAY_EPOCH, None, None, None, 0, 0, 0.0, 0, Some(OPEN_ROUTER_URL));
+    insert_session(
+        &conn,
+        "s3",
+        "cli",
+        None,
+        Some("/tmp/w3"),
+        TODAY_EPOCH,
+        None,
+        None,
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        Some(OPEN_ROUTER_URL),
+    );
     insert_message(&conn, "s3", NOW_EPOCH - 10.0, "assistant");
     // Ended → excluded even though recent.
-    insert_session(&conn, "s4", "cli", None, Some("/tmp/w4"), TODAY_EPOCH, Some(NOW_EPOCH - 100.0), Some("cli_close"), None, 0, 0, 0.0, 0, Some(NODE_CLUB_URL));
+    insert_session(
+        &conn,
+        "s4",
+        "cli",
+        None,
+        Some("/tmp/w4"),
+        TODAY_EPOCH,
+        Some(NOW_EPOCH - 100.0),
+        Some("cli_close"),
+        None,
+        0,
+        0,
+        0.0,
+        0,
+        Some(NODE_CLUB_URL),
+    );
     insert_message(&conn, "s4", NOW_EPOCH - 100.0, "assistant");
     // Live but stale (no activity in 1 h) → excluded.
-    insert_session(&conn, "s5", "cli", None, Some("/tmp/w5"), NOW_EPOCH - 7200.0, None, None, Some(NOW_EPOCH - 3600.0), 0, 0, 0.0, 0, Some(NODE_CLUB_URL));
+    insert_session(
+        &conn,
+        "s5",
+        "cli",
+        None,
+        Some("/tmp/w5"),
+        NOW_EPOCH - 7200.0,
+        None,
+        None,
+        Some(NOW_EPOCH - 3600.0),
+        0,
+        0,
+        0.0,
+        0,
+        Some(NODE_CLUB_URL),
+    );
 
     let agents = agents_of(&db_path);
     let ids: Vec<&str> = agents.iter().map(|a| a.id.as_str()).collect();
@@ -403,7 +748,22 @@ fn watcher_uses_freshest_message_when_heartbeat_lags() {
     let conn = Connection::open(&db_path).unwrap();
 
     // Stale heartbeat (10 min) but a fresh message (30 s) → working.
-    insert_session(&conn, "s1", "cli", None, Some("/tmp/w1"), TODAY_EPOCH, None, None, Some(NOW_EPOCH - 600.0), 0, 0, 0.0, 0, Some(NODE_CLUB_URL));
+    insert_session(
+        &conn,
+        "s1",
+        "cli",
+        None,
+        Some("/tmp/w1"),
+        TODAY_EPOCH,
+        None,
+        None,
+        Some(NOW_EPOCH - 600.0),
+        0,
+        0,
+        0.0,
+        0,
+        Some(NODE_CLUB_URL),
+    );
     insert_message(&conn, "s1", NOW_EPOCH - 30.0, "assistant");
 
     let agents = agents_of(&db_path);

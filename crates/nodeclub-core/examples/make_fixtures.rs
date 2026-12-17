@@ -84,8 +84,7 @@ fn make_pi(root: &Path) {
 fn set_mtime(path: &Path, secs: i64) {
     let file = std::fs::File::open(path).unwrap();
     file.set_modified(
-        std::time::SystemTime::UNIX_EPOCH
-            + std::time::Duration::from_secs(secs.unsigned_abs()),
+        std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs.unsigned_abs()),
     )
     .unwrap();
 }
@@ -117,12 +116,24 @@ fn make_opencode(root: &Path) {
     )
     .unwrap();
     let messages = [
-        ("msg_a1", "ses_a", TODAY_MS,
-            "{\"role\":\"assistant\",\"providerID\":\"nodeclub\",\"modelID\":\"claude-x\",\"tokens\":{\"total\":1234,\"input\":900,\"output\":334,\"reasoning\":0,\"cache\":{\"read\":50,\"write\":10}},\"cost\":0.02,\"finish\":\"stop\"}"),
-        ("msg_a2", "ses_a", YESTERDAY_MS,
-            "{\"role\":\"assistant\",\"providerID\":\"nodeclub\",\"modelID\":\"claude-y\",\"tokens\":{\"input\":100,\"output\":20},\"cost\":0.0,\"finish\":\"stop\"}"),
-        ("msg_a3", "ses_a", TODAY_MS,
-            "{\"role\":\"assistant\",\"providerID\":\"openrouter\",\"modelID\":\"gpt-z\",\"tokens\":{\"total\":500},\"cost\":0.0,\"finish\":\"stop\"}"),
+        (
+            "msg_a1",
+            "ses_a",
+            TODAY_MS,
+            "{\"role\":\"assistant\",\"providerID\":\"nodeclub\",\"modelID\":\"claude-x\",\"tokens\":{\"total\":1234,\"input\":900,\"output\":334,\"reasoning\":0,\"cache\":{\"read\":50,\"write\":10}},\"cost\":0.02,\"finish\":\"stop\"}",
+        ),
+        (
+            "msg_a2",
+            "ses_a",
+            YESTERDAY_MS,
+            "{\"role\":\"assistant\",\"providerID\":\"nodeclub\",\"modelID\":\"claude-y\",\"tokens\":{\"input\":100,\"output\":20},\"cost\":0.0,\"finish\":\"stop\"}",
+        ),
+        (
+            "msg_a3",
+            "ses_a",
+            TODAY_MS,
+            "{\"role\":\"assistant\",\"providerID\":\"openrouter\",\"modelID\":\"gpt-z\",\"tokens\":{\"total\":500},\"cost\":0.0,\"finish\":\"stop\"}",
+        ),
     ];
     for (id, session, ts, data) in messages {
         conn.execute(
@@ -164,9 +175,36 @@ fn make_hermes(root: &Path) {
         params![TODAY_EPOCH + 30.0, YESTERDAY_EPOCH + 10.0],
     )
     .unwrap();
-    insert_route(&conn, "ses_h1", "claude-x", "https://api.nodeclub.ai/v1", 500, 200, 0.01, 2);
-    insert_route(&conn, "ses_h1", "gpt-z", "https://openrouter.ai/api/v1", 999, 999, 0.9, 5);
-    insert_route(&conn, "ses_h2", "claude-x", "https://api.nodeclub.ai/v1", 10, 5, 0.0, 1);
+    insert_route(
+        &conn,
+        "ses_h1",
+        "claude-x",
+        "https://api.nodeclub.ai/v1",
+        500,
+        200,
+        0.01,
+        2,
+    );
+    insert_route(
+        &conn,
+        "ses_h1",
+        "gpt-z",
+        "https://openrouter.ai/api/v1",
+        999,
+        999,
+        0.9,
+        5,
+    );
+    insert_route(
+        &conn,
+        "ses_h2",
+        "claude-x",
+        "https://api.nodeclub.ai/v1",
+        10,
+        5,
+        0.0,
+        1,
+    );
 
     let profile_db = profiles.join("state.db");
     create_hermes_schema(&profile_db, false);

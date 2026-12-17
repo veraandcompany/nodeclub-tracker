@@ -55,7 +55,13 @@ pub fn find_agents(
     recent_window: Duration,
 ) -> Vec<PiAgent> {
     let mut agents = Vec::new();
-    collect(sessions_dir, now, working_window, recent_window, &mut agents);
+    collect(
+        sessions_dir,
+        now,
+        working_window,
+        recent_window,
+        &mut agents,
+    );
     agents.sort_by(|a, b| {
         b.last_activity
             .cmp(&a.last_activity)
@@ -127,14 +133,9 @@ fn project_name(session_file: &Path) -> String {
 ///
 /// Any failure (unreadable file, no JSON, no cwd, type mismatch) → `None`.
 fn header_cwd(session_file: &Path) -> Option<String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .open(session_file)
-        .ok()?;
+    let file = OpenOptions::new().read(true).open(session_file).ok()?;
     let mut chunk = Vec::new();
-    file.take(4096)
-        .read_to_end(&mut chunk)
-        .ok()?;
+    file.take(4096).read_to_end(&mut chunk).ok()?;
     // Lossy decode matches Swift's `String(decoding:as:)`; the first line is
     // re-parsed as JSON, so invalid UTF-8 fails JSON decoding → None.
     let text = String::from_utf8_lossy(&chunk);
