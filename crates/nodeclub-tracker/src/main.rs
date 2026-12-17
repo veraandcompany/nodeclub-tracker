@@ -19,12 +19,14 @@ mod settings;
 mod settings_window;
 mod theme;
 mod tray;
+mod wrapped_theme;
+mod wrapped_window;
 
 use gpui::{App, AppContext, Global};
 use gpui_platform::application;
 use nodeclub_core::logger;
 
-use crate::actions::{OpenSettings, Quit, SetUsagePeriod, TogglePopover};
+use crate::actions::{OpenSettings, OpenWrapped, Quit, SetUsagePeriod, TogglePopover};
 use crate::settings::AppSettings;
 
 fn main() {
@@ -58,14 +60,15 @@ fn main() {
             cx.set_activation_policy(gpui::ActivationPolicy::Accessory);
 
             cx.set_global(macos::ActivationBridge);
-            cx.set_global(AppSettingsStore(std::sync::Arc::new(std::sync::Mutex::new(
-                settings.clone(),
-            ))));
+            cx.set_global(AppSettingsStore(std::sync::Arc::new(
+                std::sync::Mutex::new(settings.clone()),
+            )));
             cx.set_global(dashboard::DashboardPaths(std::sync::Arc::clone(&paths)));
             cx.set_global(dashboard::PopoverState::default());
             cx.on_action(|_: &TogglePopover, cx| dashboard::toggle_popover(cx));
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
+            cx.on_action(|_: &OpenWrapped, cx| wrapped_window::open(cx));
             cx.on_action(|action: &SetUsagePeriod, cx| set_usage_period(action, cx));
 
             // 4. Tray (menu-less; primary click toggles the popover).
@@ -83,6 +86,18 @@ fn main() {
             });
             cx.set_global(dashboard::DashboardHandle(dashboard.clone()));
             dashboard::start(dashboard, cx);
+
+            // Test hook (off by default): auto-open the Wrapped window for
+            // smoke runs (same pattern as the popover hook below).
+            if std::env::var_os("NODECLUB_AUTOOPEN_WRAPPED").is_some() {
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(2))
+                        .await;
+                    cx.update(|app| app.dispatch_action(&actions::OpenWrapped));
+                })
+                .detach();
+            }
 
             // Test hook (off by default): auto-open the popover shortly after
             // launch so headless-ish smoke runs can verify the UI renders.

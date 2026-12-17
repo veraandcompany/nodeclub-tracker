@@ -6,18 +6,18 @@
 //! and pinned time, then publishes the result together (R1) and logs the
 //! per-source detail lines (R6) when verbose logging is on.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use gpui::{
-    prelude::*, App, AppContext, Bounds, Context, Entity, Global, Pixels, Point, WindowBounds,
-    WindowKind, WindowOptions, div, px, size,
+    App, AppContext, Bounds, Context, Entity, Global, Pixels, Point, WindowBounds, WindowKind,
+    WindowOptions, div, prelude::*, px, size,
 };
 use nodeclub_core::logger;
 use nodeclub_core::pi_watcher::Status;
 use nodeclub_core::scan::{self, ScanAgent, ScanOutput};
 use nodeclub_core::usage::UsageSnapshot;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::{macos, settings, theme, tray};
 
@@ -48,10 +48,9 @@ impl Paths {
             history_file: crate::paths::history_file(home),
             providers: nodeclub_core::pi_reader::providers_from_env(&|key| std::env::var_os(key)),
             opencode_db,
-            hermes_db_paths: nodeclub_core::hermes::database_urls(&nodeclub_core::hermes::default_home(
-                home,
-                &|key| std::env::var_os(key),
-            )),
+            hermes_db_paths: nodeclub_core::hermes::database_urls(
+                &nodeclub_core::hermes::default_home(home, &|key| std::env::var_os(key)),
+            ),
         }
     }
 }
@@ -278,11 +277,13 @@ impl Dashboard {
         ));
 
         let interval = Duration::from_secs_f64(interval_seconds);
-        self.auto_refresh = Some(cx.spawn(async move |dashboard, cx| loop {
-            let _ = dashboard.update(cx, |dashboard, cx| {
-                dashboard.refresh(cx);
-            });
-            cx.background_executor().timer(interval).await;
+        self.auto_refresh = Some(cx.spawn(async move |dashboard, cx| {
+            loop {
+                let _ = dashboard.update(cx, |dashboard, cx| {
+                    dashboard.refresh(cx);
+                });
+                cx.background_executor().timer(interval).await;
+            }
         }));
     }
 
@@ -320,7 +321,10 @@ pub fn start(dashboard: Entity<Dashboard>, cx: &mut App) {
     })
     .detach();
 
-    let interval = cx.global::<crate::AppSettingsStore>().0.lock()
+    let interval = cx
+        .global::<crate::AppSettingsStore>()
+        .0
+        .lock()
         .map(|stored| stored.effective_refresh_interval())
         .unwrap_or(settings::DEFAULT_REFRESH_INTERVAL);
     dashboard.update(cx, |dashboard, cx| {
@@ -338,10 +342,7 @@ impl Global for PopoverState {}
 
 /// Toggle the popover (tray click). Opening triggers a refresh (R5).
 pub fn toggle_popover(cx: &mut App) {
-    let existing = cx
-        .global_mut::<PopoverState>()
-        .window
-        .take();
+    let existing = cx.global_mut::<PopoverState>().window.take();
     if let Some(window) = existing {
         let _ = window.update(cx, |_, window, _| {
             window.remove_window();
@@ -365,7 +366,11 @@ pub fn toggle_popover(cx: &mut App) {
     let menu_bar = display_bounds.size.height - display.visible_bounds().size.height;
 
     let dashboard = cx.global::<DashboardHandle>().0.clone();
-    let height = popover_height(display.visible_bounds().size.height.as_f32(), &dashboard, cx);
+    let height = popover_height(
+        display.visible_bounds().size.height.as_f32(),
+        &dashboard,
+        cx,
+    );
     let mut origin = Point::new(
         (cursor.x - theme::POPOVER_WIDTH / 2.0).max(display_bounds.origin.x),
         display_bounds.origin.y + menu_bar + px(4.0),
@@ -396,14 +401,12 @@ pub fn toggle_popover(cx: &mut App) {
             last_height: None,
         })
     });
-    cx.spawn(async move |cx| {
-        match task.await {
-            Ok(handle) => {
-                let handle: gpui::AnyWindowHandle = handle.into();
-                cx.update_global::<PopoverState, _>(|state, _| state.window = Some(handle));
-            }
-            Err(e) => eprintln!("failed to open popover: {e}"),
+    cx.spawn(async move |cx| match task.await {
+        Ok(handle) => {
+            let handle: gpui::AnyWindowHandle = handle.into();
+            cx.update_global::<PopoverState, _>(|state, _| state.window = Some(handle));
         }
+        Err(e) => eprintln!("failed to open popover: {e}"),
     })
     .detach();
 
@@ -534,13 +537,24 @@ impl gpui::Render for PopoverView {
                 )
                 .child(
                     div()
+                        .id("footer-wrapped")
+                        .cursor_pointer()
+                        .text_size(theme::CAPTION)
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(crate::wrapped_theme::ACCENT)
+                        .tooltip(|_, cx| cx.new(|_| TooltipLabel("Your NodeClub Wrapped")).into())
+                        .child("Wrapped")
+                        .on_click(|_, _, cx| {
+                            cx.dispatch_action(&crate::actions::OpenWrapped);
+                        }),
+                )
+                .child(
+                    div()
                         .id("footer-quit")
                         .cursor_pointer()
                         .text_size(theme::CAPTION)
                         .text_color(theme.label_secondary)
-                        .tooltip(|_, cx| {
-                            cx.new(|_| TooltipLabel("Quit NodeClub Tracker")).into()
-                        })
+                        .tooltip(|_, cx| cx.new(|_| TooltipLabel("Quit NodeClub Tracker")).into())
                         .child("Quit")
                         .on_click(|_, _, cx| {
                             cx.quit();
@@ -552,9 +566,7 @@ impl gpui::Render for PopoverView {
                         .cursor_pointer()
                         .text_size(theme::CAPTION)
                         .text_color(theme.label_secondary)
-                        .tooltip(|_, cx| {
-                            cx.new(|_| TooltipLabel("Settings…")).into()
-                        })
+                        .tooltip(|_, cx| cx.new(|_| TooltipLabel("Settings…")).into())
                         .child("⚙")
                         .on_click(|_, _, cx| {
                             cx.dispatch_action(&crate::actions::OpenSettings);
@@ -571,13 +583,25 @@ impl gpui::Render for PopoverView {
 struct TooltipLabel(&'static str);
 
 impl gpui::Render for TooltipLabel {
-    fn render(&mut self, window: &mut gpui::Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        _: &mut Context<Self>,
+    ) -> impl gpui::IntoElement {
         use gpui::WindowAppearance;
         let background = match window.appearance() {
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => {
-                gpui::Hsla { h: 0.0, s: 0.0, l: 0.28, a: 1.0 }
-            }
-            _ => gpui::Hsla { h: 0.0, s: 0.0, l: 0.16, a: 1.0 },
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => gpui::Hsla {
+                h: 0.0,
+                s: 0.0,
+                l: 0.28,
+                a: 1.0,
+            },
+            _ => gpui::Hsla {
+                h: 0.0,
+                s: 0.0,
+                l: 0.16,
+                a: 1.0,
+            },
         };
         div()
             .px(px(8.0))

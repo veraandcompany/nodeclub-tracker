@@ -235,7 +235,10 @@ fn filtered_hours(live: &HashMap<String, PiUsage>, prefix: Option<&str>) -> Hash
             continue;
         }
         // Hour keys are "yyyy-MM-dd HH"; the hour is the trailing pair.
-        let Some(hour) = key.rsplit_once(' ').and_then(|(_, h)| h.parse::<u32>().ok()) else {
+        let Some(hour) = key
+            .rsplit_once(' ')
+            .and_then(|(_, h)| h.parse::<u32>().ok())
+        else {
             continue;
         };
         if hour > 23 {
@@ -292,7 +295,11 @@ fn compute_stats(
         })
         .map(|(name, tokens)| {
             let total: i64 = projects.iter().map(|(_, u)| u.total_tokens).sum();
-            let share = if total > 0 { tokens as f64 / total as f64 } else { 0.0 };
+            let share = if total > 0 {
+                tokens as f64 / total as f64
+            } else {
+                0.0
+            };
             (name, tokens, share)
         });
 
@@ -332,11 +339,18 @@ fn compute_stats(
     };
 
     let day_keys: Vec<&String> = days.keys().collect();
-    let (first_day, last_day) = (day_keys.first().and_then(|k| short_date(k)), day_keys.last().and_then(|k| short_date(k)));
+    let (first_day, last_day) = (
+        day_keys.first().and_then(|k| short_date(k)),
+        day_keys.last().and_then(|k| short_date(k)),
+    );
 
     let top_model = top_model.map(|(name, tokens)| {
         let total: i64 = models.values().map(|u| u.total_tokens).sum();
-        let share = if total > 0 { tokens as f64 / total as f64 } else { 0.0 };
+        let share = if total > 0 {
+            tokens as f64 / total as f64
+        } else {
+            0.0
+        };
         (name.to_string(), tokens, share)
     });
 
@@ -506,9 +520,15 @@ fn highlights_for(stats: &WrappedStats) -> Vec<WrappedHighlight> {
 
 // MARK: - Share text (beat 4)
 
-fn summary_for(title: &str, highlights: &[WrappedHighlight], persona: WrappedPersona, stats: &WrappedStats) -> String {
+fn summary_for(
+    title: &str,
+    highlights: &[WrappedHighlight],
+    persona: WrappedPersona,
+    stats: &WrappedStats,
+) -> String {
     if highlights.is_empty() {
-        return "Nothing tracked yet — your NodeClub story starts with the first token.".to_string();
+        return "Nothing tracked yet — your NodeClub story starts with the first token."
+            .to_string();
     }
     let mut lines = vec![title.to_string()];
     let headline = highlights
@@ -522,7 +542,12 @@ fn summary_for(title: &str, highlights: &[WrappedHighlight], persona: WrappedPer
     }
     let extras = highlights
         .iter()
-        .filter(|h| matches!(h.kind, HighlightKind::Streak | HighlightKind::PeakHour | HighlightKind::ActiveDays))
+        .filter(|h| {
+            matches!(
+                h.kind,
+                HighlightKind::Streak | HighlightKind::PeakHour | HighlightKind::ActiveDays
+            )
+        })
         .map(|h| format!("{} {}", h.value, h.label))
         .collect::<Vec<_>>()
         .join(" · ");

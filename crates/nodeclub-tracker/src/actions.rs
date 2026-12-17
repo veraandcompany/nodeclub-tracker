@@ -2,7 +2,10 @@
 
 use crate::settings::UsagePeriod;
 
-gpui::actions!(nodeclub_tracker, [TogglePopover, Quit, OpenSettings]);
+gpui::actions!(
+    nodeclub_tracker,
+    [TogglePopover, Quit, OpenSettings, OpenWrapped]
+);
 
 /// U6: switch the Usage period (Today/Month/Year); dispatched by the
 /// segmented control, handled in `main`.

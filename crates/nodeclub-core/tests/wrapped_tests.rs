@@ -6,9 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nodeclub_core::usage::{PiProjectUsage, PiUsage, UsageSnapshot};
-use nodeclub_core::wrapped::{
-    Accent, HighlightKind, WrappedPersona, WrappedScope, story,
-};
+use nodeclub_core::wrapped::{Accent, HighlightKind, WrappedPersona, WrappedScope, story};
 
 const UTC_ZERO: i64 = 0;
 const OFFSET: FixedOffset = FixedOffset::east_opt(0).unwrap();
@@ -33,10 +31,7 @@ fn usage(total: i64, turns: i64) -> PiUsage {
 }
 
 fn day_map(entries: &[(&str, PiUsage)]) -> HashMap<String, PiUsage> {
-    entries
-        .iter()
-        .map(|(k, v)| (k.to_string(), *v))
-        .collect()
+    entries.iter().map(|(k, v)| (k.to_string(), *v)).collect()
 }
 
 /// Leak a formatted key into a `&'static str` so fixture vectors stay
@@ -78,7 +73,10 @@ fn snapshot(
     let all_time = live_days.values().fold(PiUsage::ZERO, |acc, u| acc + *u);
     UsageSnapshot {
         all_time,
-        today: live_days.get("2026-12-17").copied().unwrap_or(PiUsage::ZERO),
+        today: live_days
+            .get("2026-12-17")
+            .copied()
+            .unwrap_or(PiUsage::ZERO),
         by_model,
         today_by_model: HashMap::new(),
         by_model_by_day: model_days,
@@ -96,7 +94,13 @@ fn snapshot(
 #[test]
 fn test_empty_snapshot_yields_start_story() {
     let snap = snapshot(&[], &[], &[], &[], vec![], 0);
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     assert!(story.highlights.is_empty());
     assert_eq!(story.persona, WrappedPersona::Builder);
     assert!(story.active_window.is_none());
@@ -168,7 +172,13 @@ fn test_longest_streak_counts_consecutive_days() {
         vec![],
         0,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     assert_eq!(story.stats.longest_streak, 3);
     assert_eq!(story.stats.active_days, 5);
 }
@@ -188,7 +198,13 @@ fn test_peak_hour_and_night_share_from_hour_buckets() {
         vec![],
         0,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     // Hour 2 total 500 > hour 14 total 300.
     assert_eq!(story.stats.peak_hour, Some(2));
     // Night (0–5) = 500 of 800 tracked-hour tokens.
@@ -239,7 +255,13 @@ fn test_top_model_and_project_shares() {
         ],
         3,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     let (model, tokens, share) = story.stats.top_model.clone().unwrap();
     assert_eq!(model, "qwen4-35b-a3b");
     assert_eq!(tokens, 1_200);
@@ -262,7 +284,13 @@ fn test_model_tie_breaks_on_name_ascending() {
         vec![],
         0,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     assert_eq!(story.stats.top_model.unwrap().0, "alpha-model");
 }
 
@@ -450,9 +478,33 @@ fn test_persona_context_keeper() {
     let story = story(
         &snapshot(
             &[
-                ("2026-10-01", PiUsage { total_tokens: 1_000, cache_read: 2_000, turn_count: 50, ..PiUsage::ZERO }),
-                ("2026-10-02", PiUsage { total_tokens: 1_000, cache_read: 2_000, turn_count: 50, ..PiUsage::ZERO }),
-                ("2026-10-03", PiUsage { total_tokens: 1_000, cache_read: 2_000, turn_count: 50, ..PiUsage::ZERO }),
+                (
+                    "2026-10-01",
+                    PiUsage {
+                        total_tokens: 1_000,
+                        cache_read: 2_000,
+                        turn_count: 50,
+                        ..PiUsage::ZERO
+                    },
+                ),
+                (
+                    "2026-10-02",
+                    PiUsage {
+                        total_tokens: 1_000,
+                        cache_read: 2_000,
+                        turn_count: 50,
+                        ..PiUsage::ZERO
+                    },
+                ),
+                (
+                    "2026-10-03",
+                    PiUsage {
+                        total_tokens: 1_000,
+                        cache_read: 2_000,
+                        turn_count: 50,
+                        ..PiUsage::ZERO
+                    },
+                ),
             ],
             &[],
             &[],
@@ -489,14 +541,23 @@ fn test_light_user_gets_builder() {
 fn test_highlight_order_and_accents() {
     // Non-consecutive days: streak stays 1, so no Streak card.
     let snap = snapshot(
-        &[("2026-06-01", usage(1_000, 10)), ("2026-06-05", usage(1_000, 10))],
+        &[
+            ("2026-06-01", usage(1_000, 10)),
+            ("2026-06-05", usage(1_000, 10)),
+        ],
         &[("2026-06-01 14", usage(1_000, 10))],
         &[],
         &[],
         vec![],
         7,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::AllTime, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::AllTime,
+        now_2026(),
+        OFFSET,
+    );
     let kinds: Vec<HighlightKind> = story.highlights.iter().map(|h| h.kind).collect();
     assert_eq!(
         kinds,
@@ -517,8 +578,19 @@ fn test_highlight_order_and_accents() {
 #[test]
 fn test_streak_card_requires_two_days() {
     let one_day = snapshot(&[("2026-06-01", usage(100, 1))], &[], &[], &[], vec![], 0);
-    let story = story(&one_day, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
-    assert!(!story.highlights.iter().any(|h| h.kind == HighlightKind::Streak));
+    let story = story(
+        &one_day,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
+    assert!(
+        !story
+            .highlights
+            .iter()
+            .any(|h| h.kind == HighlightKind::Streak)
+    );
 }
 
 #[test]
@@ -531,11 +603,23 @@ fn test_active_window_and_sessions_scope() {
         vec![],
         4,
     );
-    let year = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let year = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     assert_eq!(year.active_window.as_deref(), Some("from Mar 3 to Dec 17"));
     assert_eq!(year.stats.sessions, None); // sessions are all-time only
 
-    let all_time = story(&snap, &BTreeMap::new(), WrappedScope::AllTime, now_2026(), OFFSET);
+    let all_time = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::AllTime,
+        now_2026(),
+        OFFSET,
+    );
     assert_eq!(all_time.stats.sessions, Some(4));
     assert_eq!(all_time.title, "Your NodeClub story");
     assert_eq!(all_time.scope_label, "all time");
@@ -544,14 +628,23 @@ fn test_active_window_and_sessions_scope() {
 #[test]
 fn test_summary_text_shape() {
     let snap = snapshot(
-        &[("2026-06-01", usage(2_500_000, 120)), ("2026-06-02", usage(1_000, 30))],
+        &[
+            ("2026-06-01", usage(2_500_000, 120)),
+            ("2026-06-02", usage(1_000, 30)),
+        ],
         &[("2026-06-01 09", usage(1_000, 10))],
         &[("qwen4-35b-a3b", "2026-06-01", usage(3_500_000, 150))],
         &[],
         vec![],
         9,
     );
-    let story = story(&snap, &BTreeMap::new(), WrappedScope::Year, now_2026(), OFFSET);
+    let story = story(
+        &snap,
+        &BTreeMap::new(),
+        WrappedScope::Year,
+        now_2026(),
+        OFFSET,
+    );
     let lines: Vec<&str> = story.summary.lines().collect();
     assert_eq!(lines[0], "Your 2026 with NodeClub");
     assert!(lines[1].contains("tokens generated"));
