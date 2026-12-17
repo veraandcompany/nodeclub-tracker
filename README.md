@@ -37,7 +37,7 @@ Structured after [CodexBar](https://github.com/steipete/codexbar): a Cargo works
 
 macOS stamps every file downloaded from the internet with a *quarantine* flag (`com.apple.quarantine`). Gatekeeper then refuses to run quarantined apps unless they carry a trusted signature: a Developer ID from an Apple-verified account, plus notarization.
 
-NodeClubTracker deliberately skips that step **for now**: there is no Apple Developer account, no signing identity, and no notarization in the pipeline. Releases are built by hand on a single Mac — see [Releases](#releases) — so every DMG you download carries only the automatic *ad-hoc* signature that the Rust toolchain produces. Ad-hoc is enough to run on the machine that built it, and not enough to satisfy Gatekeeper anywhere else. The `xattr` command above simply removes the quarantine stamp; afterwards macOS runs the app like any other. Nothing else is patched, re-signed, or modified.
+NodeClubTracker deliberately skips that step **for now**: there is no Apple Developer account, no signing identity, and no notarization in the pipeline. Releases are built by hand on a single Mac — see [Releases](#releases) — so every DMG you download carries only an *ad-hoc* signature (the packaging step signs the bundle explicitly; there is still no Developer ID). Ad-hoc is enough to run on the machine that built it, and not enough to satisfy Gatekeeper anywhere else. The `xattr` command above simply removes the quarantine stamp; afterwards macOS runs the app like any other. Nothing else is patched, re-signed, or modified.
 
 What you are trusting is small, local, and inspectable:
 

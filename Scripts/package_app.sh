@@ -27,5 +27,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD/g" \
     "$ROOT/Config/Info.plist" > "$APP/Contents/Info.plist"
+# Explicit ad-hoc signature. Without it the bundle carries only the arm64
+# linker signature (no resource seal), which strict `codesign --verify`
+# rejects — and that seal is what the updater's install-time verification
+# checks (see crates/nodeclub-tracker/src/updater.rs).
+codesign --force --sign - "$APP"
 touch "$APP"
 echo "packaged $APP ($CONFIG, version $VERSION build $BUILD)"
