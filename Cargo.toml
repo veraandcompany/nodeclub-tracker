@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/nodeclub-core", "crates/nodeclub-tracker"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 
 # Release metadata (phase 4): the single version source. `build` is the
 # CFBundleVersion equivalent; package_app.sh stamps it into the bundle and
 # compiles it into the binary (NODECLUB_BUILD_NUMBER → build_info::build()).
 [workspace.metadata.nodeclub]
-build = "8"
+build = "9"
 
 # Pins per the plan's dependency table (refreshed 2026-12-11). gpui-tray's
 # `gpui-kit` feature pulls the gpui-pre backend at ^0.3.4, which unifies with
