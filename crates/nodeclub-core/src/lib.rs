@@ -13,6 +13,7 @@ pub mod pi_reader;
 pub mod pi_watcher;
 pub mod scan;
 pub mod usage;
+pub mod wrapped;
 
 pub mod util;
 pub(crate) mod sqlite_util;
