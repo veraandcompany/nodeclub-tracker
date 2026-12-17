@@ -14,6 +14,9 @@ use nodeclub_core::wrapped::Accent;
 
 /// `--accent` #2a5bd7 — the NodeClub blue: brand highlights, reveals.
 pub const ACCENT: Hsla = hsla(0.619, 0.684, 0.504, 1.0);
+/// Light periwinkle tint for secondary text on solid blue panels (the
+/// site's Pro-card treatment — white-on-blue needs a softened caption).
+pub const ON_ACCENT: Hsla = hsla(0.608, 1.0, 0.91, 1.0);
 /// `--accent-hover` #1e46b0 — pressed states, gradient deep stop.
 #[allow(dead_code)] // palette reference; not every token is used yet
 pub const ACCENT_DEEP: Hsla = hsla(0.621, 0.709, 0.404, 1.0);

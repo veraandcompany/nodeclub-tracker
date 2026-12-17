@@ -326,6 +326,12 @@ fn test_share_card_contains_hero_and_persona() {
     assert!(svg.contains("nodeclub.ai"));
     // Top model line.
     assert!(svg.contains("top model · qwen4-35b-a3b"));
+    // Accent semantics on the stat grid (streak green, peak hour orange),
+    // the bordered panel surface, and the solid-blue persona panel.
+    assert!(svg.contains("#22c55e"), "green celebration accent missing");
+    assert!(svg.contains("#f97316"), "orange superlative accent missing");
+    assert!(svg.contains("#0f172a"), "stat panel surface missing");
+    assert!(svg.contains("#3f3f46"), "panel border missing");
 }
 
 #[test]

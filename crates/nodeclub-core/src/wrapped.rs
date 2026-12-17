@@ -57,7 +57,7 @@ impl WrappedScope {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WrappedHighlight {
     pub kind: HighlightKind,
-    /// Preformatted display value ("48.4M", "12,345", "14:00").
+    /// Preformatted display value ("48.4M", "12.345", "14:00").
     pub value: String,
     pub label: String,
     /// Brand accent per the style guide: blue = brand highlights,
@@ -578,7 +578,13 @@ pub fn share_card_svg(story: &WrappedStory) -> String {
     const H: i32 = 1350;
     const ACCENT: &str = "#2a5bd7";
     const SURFACE: &str = "#0a0a0b";
+    const PANEL: &str = "#0f172a";
+    const GRID_BORDER: &str = "#3f3f46";
+    const GREEN: &str = "#22c55e";
+    const ORANGE: &str = "#f97316";
     const TEXT_2ND: &str = "#a1a1aa";
+    const TEXT_ON_ACCENT: &str = "#dce7ff";
+    const DOT: &str = "#ffffff";
     const MONO: &str = "Menlo, Monaco, monospace";
     const SANS: &str = "Helvetica, Arial, sans-serif";
 
@@ -591,9 +597,14 @@ pub fn share_card_svg(story: &WrappedStory) -> String {
 <stop offset="0%" stop-color="{ACCENT}" stop-opacity="0.14"/>
 <stop offset="100%" stop-color="{ACCENT}" stop-opacity="0"/>
 </radialGradient>
+<radialGradient id="hero" cx="50%" cy="50%" r="50%">
+<stop offset="0%" stop-color="{ACCENT}" stop-opacity="0.22"/>
+<stop offset="100%" stop-color="{ACCENT}" stop-opacity="0"/>
+</radialGradient>
 </defs>
 <rect width="{W}" height="{H}" fill="{SURFACE}"/>
 <rect width="{W}" height="{H}" fill="url(#glow)"/>
+<ellipse cx="540" cy="495" rx="430" ry="230" fill="url(#hero)"/>
 "#
     ));
 
@@ -680,20 +691,36 @@ pub fn share_card_svg(story: &WrappedStory) -> String {
         );
     }
 
-    // 2×2 stat grid (beat 2 highlights, condensed).
-    let mut cells: Vec<(String, String)> = vec![
-        (count(stats.turns), "conversations".to_string()),
-        (count(stats.active_days as i64), "active days".to_string()),
+    // 2×2 stat grid (beat 2 highlights, condensed) inside a bordered dark
+    // panel — the site dresses data in panel surfaces (style guide §4).
+    // Values carry the accent semantics: green celebration, orange
+    // superlative; conversation/active-day counts stay white like the
+    // site's terminal numbers.
+    let mut cells: Vec<(String, String, &str)> = vec![
+        (count(stats.turns), "conversations".to_string(), "#ffffff"),
+        (
+            count(stats.active_days as i64),
+            "active days".to_string(),
+            "#ffffff",
+        ),
     ];
     if stats.longest_streak >= 2 {
-        cells.push((stats.longest_streak.to_string(), "day streak".to_string()));
+        cells.push((
+            stats.longest_streak.to_string(),
+            "day streak".to_string(),
+            GREEN,
+        ));
     }
     if let Some(hour) = stats.peak_hour {
-        cells.push((format!("{hour:02}:00"), "peak hour".to_string()));
+        cells.push((format!("{hour:02}:00"), "peak hour".to_string(), ORANGE));
     }
-    let xs = [310.0f32, 770.0];
-    let ys = [858.0f32, 993.0];
-    for (i, (value, label)) in cells.iter().enumerate().take(4) {
+    svg.push_str(&format!(
+        r#"<rect x="120" y="780" width="840" height="300" rx="28" fill="{PANEL}" stroke="{GRID_BORDER}" stroke-width="1.5"/>
+"#
+    ));
+    let xs = [330.0f32, 750.0];
+    let ys = [880.0f32, 1010.0];
+    for (i, (value, label, color)) in cells.iter().enumerate().take(4) {
         let x = xs[i % 2];
         let y = ys[i / 2];
         text(
@@ -703,14 +730,14 @@ pub fn share_card_svg(story: &WrappedStory) -> String {
             52.0,
             "bold",
             MONO,
-            "#ffffff",
+            color,
             "middle",
             &esc(value),
         );
         text(
             &mut svg,
             x,
-            y + 40.0,
+            y + 38.0,
             24.0,
             "normal",
             SANS,
@@ -720,26 +747,43 @@ pub fn share_card_svg(story: &WrappedStory) -> String {
         );
     }
 
-    // Persona reveal (beat 3).
+    // Persona reveal (beat 3) on a solid accent panel — the site uses flat
+    // blue surface cards for its most celebratory moment (the Pro plan),
+    // and the reveal is what people post.
+    svg.push_str(&format!(
+        r#"<rect x="120" y="1112" width="840" height="148" rx="28" fill="{ACCENT}"/>
+"#
+    ));
+    // Decorative dot grid, top-right corner (the site's Pro-card texture).
+    for row in 0..3 {
+        for col in 0..4 {
+            svg.push_str(&format!(
+                r#"<circle cx="{}" cy="{}" r="3.5" fill="{DOT}" fill-opacity="0.3"/>
+            "#,
+                866 + col * 18,
+                1140 + row * 16,
+            ));
+        }
+    }
     text(
         &mut svg,
         540.0,
-        1163.0,
+        1182.0,
         56.0,
         "bold",
         SANS,
-        ACCENT,
+        "#ffffff",
         "middle",
         story.persona.name(),
     );
     text(
         &mut svg,
         540.0,
-        1208.0,
+        1228.0,
         26.0,
         "normal",
         SANS,
-        TEXT_2ND,
+        TEXT_ON_ACCENT,
         "middle",
         story.persona.tagline(),
     );
@@ -800,13 +844,14 @@ fn esc(s: &str) -> String {
 
 // MARK: - Small formatting helpers
 
-/// Thousands-separated integer ("12,345").
+/// Thousands-separated integer ("12.345") — the site's European
+/// convention (nodeclub.ai renders 48.392.117, not 48,392,117).
 fn count(value: i64) -> String {
     let digits = value.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, ch) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
+            out.push('.');
         }
         out.push(ch);
     }
@@ -827,9 +872,9 @@ mod tests {
     fn test_count_groups_thousands() {
         assert_eq!(count(0), "0");
         assert_eq!(count(999), "999");
-        assert_eq!(count(1_000), "1,000");
-        assert_eq!(count(12_345), "12,345");
-        assert_eq!(count(1_234_567), "1,234,567");
+        assert_eq!(count(1_000), "1.000");
+        assert_eq!(count(12_345), "12.345");
+        assert_eq!(count(1_234_567), "1.234.567");
     }
 
     #[test]

@@ -478,26 +478,34 @@ fn reveal_page(story: &WrappedStory) -> Div {
                 .child("you're"),
         )
         .child(
+            // Solid accent panel (the site's Pro-card treatment): the
+            // reveal is the moment people post, so it gets the brand
+            // surface, not just blue text on black.
             div()
-                .text_size(wrapped_theme::PERSONA)
-                .font_weight(gpui::FontWeight::EXTRA_BOLD)
-                .text_color(wrapped_theme::ACCENT)
-                .text_align(gpui::TextAlign::Center)
-                .child(story.persona.name()),
-        )
-        .child(
-            div()
-                .text_size(wrapped_theme::LABEL)
-                .text_color(wrapped_theme::TEXT_SECONDARY)
-                .text_align(gpui::TextAlign::Center)
-                .child(story.persona.tagline()),
-        )
-        .child(
-            div()
-                .w(px(48.0))
-                .h(px(4.0))
-                .rounded_full()
-                .bg(wrapped_theme::ACCENT),
+                .w(px(340.0))
+                .bg(wrapped_theme::ACCENT)
+                .rounded(px(18.0))
+                .px(px(24.0))
+                .py(px(22.0))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .text_size(wrapped_theme::PERSONA)
+                        .font_weight(gpui::FontWeight::EXTRA_BOLD)
+                        .text_color(wrapped_theme::TEXT_PRIMARY)
+                        .text_align(gpui::TextAlign::Center)
+                        .child(story.persona.name()),
+                )
+                .child(
+                    div()
+                        .text_size(wrapped_theme::LABEL)
+                        .text_color(wrapped_theme::ON_ACCENT)
+                        .text_align(gpui::TextAlign::Center)
+                        .child(story.persona.tagline()),
+                ),
         )
 }
 
