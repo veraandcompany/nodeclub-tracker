@@ -9,7 +9,12 @@ gpui::actions!(
         Quit,
         OpenSettings,
         OpenWrapped,
-        PromptWrapped
+        PromptWrapped,
+        CheckForUpdates,
+        InstallUpdate,
+        DismissUpdate,
+        SkipUpdate,
+        OpenReleasePage
     ]
 );
 

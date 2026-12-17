@@ -426,7 +426,22 @@ fn popover_height(visible_frame_height: f32, dashboard: &Entity<Dashboard>, cx: 
     let cap = px((320.0f32).max(visible_frame_height * 0.75));
     let content = content.min(cap);
     let chrome = crate::dashboard_view::popover_chrome_height();
+    // The update row (offer / busy / error) adds chrome while visible.
+    let chrome = if update_row_visible(cx) {
+        chrome + crate::updater::ROW_HEIGHT
+    } else {
+        chrome
+    };
     (content + chrome).max(px(120.0))
+}
+
+/// Whether the popover's update row is showing (offer, busy, or error).
+fn update_row_visible(cx: &App) -> bool {
+    cx.global::<crate::updater::UpdateStore>()
+        .0
+        .lock()
+        .map(|state| state.row_visible())
+        .unwrap_or(false)
 }
 
 /// The popover content: scrollable dashboard (U4–U9) + divider + footer
@@ -501,18 +516,31 @@ impl gpui::Render for PopoverView {
             .bg(theme.popover_background);
 
         // Scrollable content (U3).
-        root = root
+        root = root.child(
             // `.id()` upgrades the Div to a Stateful element, which is the
             // only kind gpui 0.3.x lets carry scroll overflow.
-            .child(
-                div()
-                    .id("popover-scroll")
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .child(content),
-            )
-            // Divider (U3).
-            .child(div().h(px(1.0)).bg(theme.separator));
+            div()
+                .id("popover-scroll")
+                .flex_1()
+                .overflow_y_scroll()
+                .child(content),
+        );
+
+        // Update row (offer / busy / error) above the divider; the row and
+        // its height are gated by the same `row_visible` flag.
+        let update_state = cx
+            .global::<crate::updater::UpdateStore>()
+            .0
+            .lock()
+            .ok()
+            .filter(|state| state.row_visible())
+            .map(|state| state.clone());
+        if let Some(state) = update_state {
+            root = root.child(crate::updater::row_view(&state, &theme));
+        }
+
+        // Divider (U3).
+        root = root.child(div().h(px(1.0)).bg(theme.separator));
 
         // Footer (U10): version, spacer, Quit, gear.
         root = root.child(
@@ -525,15 +553,21 @@ impl gpui::Render for PopoverView {
                 .pt(px(4.0))
                 .child(
                     div()
+                        .id("footer-version")
                         .flex_1()
+                        .cursor_pointer()
                         .text_size(theme::CAPTION_2)
                         .text_color(theme.label_tertiary)
+                        .tooltip(|_, cx| cx.new(|_| TooltipLabel("Check for Updates…")).into())
                         .child(format!(
                             "{} {} ({})",
                             crate::build_info::NAME,
                             crate::build_info::short_version(),
                             crate::build_info::build()
-                        )),
+                        ))
+                        .on_click(|_, _, cx| {
+                            cx.dispatch_action(&crate::actions::CheckForUpdates);
+                        }),
                 )
                 .child(
                     div()
@@ -584,7 +618,7 @@ impl gpui::Render for PopoverView {
 /// Minimal tooltip view (U10 accessibility labels double as hover hints).
 /// Same backdrop treatment as the chart tooltips: gpui sizes to content,
 /// the view paints the charcoal background.
-struct TooltipLabel(&'static str);
+pub(crate) struct TooltipLabel(pub(crate) &'static str);
 
 impl gpui::Render for TooltipLabel {
     fn render(

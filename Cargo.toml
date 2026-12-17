@@ -3,14 +3,14 @@ resolver = "3"
 members = ["crates/nodeclub-core", "crates/nodeclub-tracker"]
 
 [workspace.package]
-version = "0.7.1"
+version = "0.8.0"
 edition = "2024"
 
 # Release metadata (phase 4): the single version source. `build` is the
 # CFBundleVersion equivalent; package_app.sh stamps it into the bundle and
 # compiles it into the binary (NODECLUB_BUILD_NUMBER → build_info::build()).
 [workspace.metadata.nodeclub]
-build = "10"
+build = "11"
 
 # Pins per the plan's dependency table (refreshed 2026-12-11). gpui-tray's
 # `gpui-kit` feature pulls the gpui-pre backend at ^0.3.4, which unifies with
@@ -29,9 +29,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
 dirs = "6"
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 libc = "0.2"
+
+# Auto-update (GitHub releases feed): minimal blocking HTTP client (TLS via
+# rustls), SHA-256 for asset digest verification, semver for tag comparison.
+# sha2/semver were already in the tree transitively; these promote them to
+# direct deps.
+ureq = "2"
+sha2 = "0.10"
+semver = "1"
 
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSScreen"] }

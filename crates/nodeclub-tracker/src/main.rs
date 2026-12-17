@@ -20,6 +20,7 @@ mod settings;
 mod settings_window;
 mod theme;
 mod tray;
+mod updater;
 mod wrapped_prompt;
 mod wrapped_theme;
 mod wrapped_window;
@@ -29,7 +30,8 @@ use gpui_platform::application;
 use nodeclub_core::logger;
 
 use crate::actions::{
-    OpenSettings, OpenWrapped, PromptWrapped, Quit, SetUsagePeriod, TogglePopover,
+    CheckForUpdates, DismissUpdate, InstallUpdate, OpenReleasePage, OpenSettings, OpenWrapped,
+    PromptWrapped, Quit, SetUsagePeriod, SkipUpdate, TogglePopover,
 };
 use crate::settings::AppSettings;
 
@@ -69,10 +71,18 @@ fn main() {
             )));
             cx.set_global(dashboard::DashboardPaths(std::sync::Arc::clone(&paths)));
             cx.set_global(dashboard::PopoverState::default());
+            cx.set_global(updater::UpdateStore(std::sync::Arc::new(
+                std::sync::Mutex::new(updater::UpdateState::default()),
+            )));
             cx.on_action(|_: &TogglePopover, cx| dashboard::toggle_popover(cx));
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_action(|_: &OpenSettings, cx| settings_window::open(cx));
             cx.on_action(|_: &OpenWrapped, cx| wrapped_window::open(cx));
+            cx.on_action(|_: &CheckForUpdates, cx| updater::check(cx, true));
+            cx.on_action(|_: &InstallUpdate, cx| updater::install(cx));
+            cx.on_action(|_: &DismissUpdate, cx| updater::dismiss(cx));
+            cx.on_action(|_: &SkipUpdate, cx| updater::skip(cx));
+            cx.on_action(|_: &OpenReleasePage, cx| updater::open_release_page(cx));
             cx.on_action(|_: &PromptWrapped, cx| {
                 // Only prompt when the deck isn't already open.
                 if !wrapped_window::is_open() {
@@ -96,6 +106,10 @@ fn main() {
             });
             cx.set_global(dashboard::DashboardHandle(dashboard.clone()));
             dashboard::start(dashboard, cx);
+
+            // 5b. Update checks: first one 5 s after launch (when due per
+            // the persisted timestamp), then once per day.
+            updater::start(cx, &log_path);
 
             // Test hook (off by default): auto-open the Wrapped window for
             // smoke runs (same pattern as the popover hook below).

@@ -44,6 +44,12 @@ pub struct AppSettings {
     /// Last settings-window frame as [x, y, width, height] in GPUI points
     /// (S1); None → centered on first open.
     pub settings_window_frame: Option<[f32; 4]>,
+    /// Last automatic update check (UTC); None → never checked (the first
+    /// launch checks immediately).
+    pub update_last_check: Option<chrono::DateTime<chrono::Utc>>,
+    /// Version the user chose to skip ("Skip This Version"); auto-checks
+    /// stay quiet for it, manual checks still offer it.
+    pub update_skipped_version: Option<String>,
 }
 
 /// The Usage period selection (U6), persisted as its raw label.
@@ -96,6 +102,8 @@ impl Default for AppSettings {
             verbose_logging: false,
             usage_period: UsagePeriod::default(),
             settings_window_frame: None,
+            update_last_check: None,
+            update_skipped_version: None,
         }
     }
 }

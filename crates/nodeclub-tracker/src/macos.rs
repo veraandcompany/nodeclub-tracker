@@ -34,6 +34,8 @@ pub fn import_user_defaults() -> AppSettings {
         verbose_logging: defaults.boolForKey(&verbose_key),
         usage_period,
         settings_window_frame: None,
+        update_last_check: None,
+        update_skipped_version: None,
     }
 }
 

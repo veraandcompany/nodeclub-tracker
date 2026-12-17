@@ -12,6 +12,7 @@ pub mod opencode;
 pub mod pi_reader;
 pub mod pi_watcher;
 pub mod scan;
+pub mod updater;
 pub mod usage;
 pub mod wrapped;
 
